@@ -169,10 +169,35 @@ function readTasksFromSheet() {
 }
 
 function syncJiraToSheet(startDate, endDate) {
-  const props = PropertiesService.getScriptProperties();
-  const baseUrl = (props.getProperty('JIRA_BASE_URL') || DEFAULTS.JIRA_BASE_URL).replace(/\/+$/, '');
-  const email = (props.getProperty('JIRA_EMAIL') || '').trim();
-  const token = (props.getProperty('JIRA_API_TOKEN') || '').trim();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) {
+    throw new Error('Another Jira sync is already running. Please wait a few seconds and click Reload Sheet.');
+  }
+
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const lastSyncAt = props.getProperty('LAST_SYNC_AT');
+    const lastSyncRange = props.getProperty('LAST_SYNC_RANGE');
+    const currentRange = `${startDate}|${endDate}`;
+    if (lastSyncAt && lastSyncRange === currentRange) {
+      const ageMs = Date.now() - Date.parse(lastSyncAt);
+      if (!isNaN(ageMs) && ageMs < 60000) {
+        const allTasks = readTasksFromSheet();
+        return {
+          ok: true,
+          syncedCount: 0,
+          appendedCount: 0,
+          totalCount: allTasks.length,
+          lastSync: lastSyncAt,
+          cachedCooldown: true,
+          tasks: allTasks,
+        };
+      }
+    }
+
+    const baseUrl = (props.getProperty('JIRA_BASE_URL') || DEFAULTS.JIRA_BASE_URL).replace(/\/+$/, '');
+    const email = (props.getProperty('JIRA_EMAIL') || '').trim();
+    const token = (props.getProperty('JIRA_API_TOKEN') || '').trim();
 
   if (!email || !token || token === 'PASTE_YOUR_JIRA_API_TOKEN_HERE') {
     throw new Error('JIRA_EMAIL or JIRA_API_TOKEN is not configured in Script Properties.');
@@ -266,6 +291,7 @@ function syncJiraToSheet(startDate, endDate) {
   }
 
   props.setProperty('LAST_SYNC_AT', syncTimestamp);
+  props.setProperty('LAST_SYNC_RANGE', currentRange);
   const allTasks = readTasksFromSheet();
 
   return {
@@ -276,6 +302,9 @@ function syncJiraToSheet(startDate, endDate) {
     lastSync: syncTimestamp,
     tasks: allTasks,
   };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function mapIssueToRow(issue, syncTimestamp) {
