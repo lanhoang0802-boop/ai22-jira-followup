@@ -116,6 +116,33 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
   }
 }
 
+const COMMA_ASSESSMENT_OPTIONS = [
+  'Expectation, communication, presentation',
+  'Deviation Production and QC, I',
+];
+
+function parseAssessmentList(rawStr) {
+  let work = String(rawStr || 'unassessed..').trim() || 'unassessed..';
+  const found = [];
+
+  for (const phrase of COMMA_ASSESSMENT_OPTIONS) {
+    const re = new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig');
+    if (re.test(work)) {
+      found.push(phrase);
+      work = work.replace(re, ' ');
+    }
+  }
+
+  for (const part of work.split(/[,;]/)) {
+    const clean = part.trim();
+    if (clean && !found.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+      found.push(clean);
+    }
+  }
+
+  return found.length ? found : ['unassessed..'];
+}
+
 function normalizeTask(raw) {
   const hdr = Number(raw['RE-Photo-HDR']) || 0;
   const basic = Number(raw['RE-Photo-basic']) || 0;
@@ -139,7 +166,7 @@ function normalizeTask(raw) {
   const createdMs = raw.Created ? Date.parse(raw.Created) || 0 : 0;
 
   const assessmentRaw = String(raw['Assessment point'] || 'unassessed..').trim() || 'unassessed..';
-  const assessmentList = assessmentRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+  const assessmentList = parseAssessmentList(assessmentRaw);
 
   return {
     Key: String(raw.Key || '').trim(),
