@@ -95,6 +95,7 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
     const syncLabel = data.lastSync ? `Last Sync: ${new Date(data.lastSync).toLocaleString()}` : 'Connected';
     updateConnectionBadge(`${syncLabel} · ${state.allTasks.length.toLocaleString()} total tasks in Sheet`, true);
     populateAssessmentCombo();
+    syncInputsFromDateMode();
     applyGlobalFilters();
     showToast(
       action === 'sync'
@@ -676,17 +677,44 @@ function setupTabs() {
   }
 }
 
+function syncInputsFromDateMode() {
+  const startEl = document.getElementById('date-start');
+  const endEl = document.getElementById('date-end');
+  if (state.dateMode === 'custom') return;
+
+  if (state.dateMode === 'all') {
+    const dates = state.allTasks.map((t) => t.CreatedOslo?.slice(0, 10)).filter(Boolean).sort();
+    startEl.value = dates[0] || '';
+    endEl.value = dates[dates.length - 1] || getOsloTodayYmd();
+    return;
+  }
+
+  const [minOslo, maxOslo] = getDateWindow();
+  startEl.value = minOslo ? minOslo.slice(0, 10) : '';
+  endEl.value = maxOslo && maxOslo !== '\uffff' ? maxOslo.slice(0, 10) : '';
+}
+
 function setupGlobalFilters() {
   const dateMode = document.getElementById('date-mode');
-  const customDates = document.getElementById('custom-dates');
+  const startEl = document.getElementById('date-start');
+  const endEl = document.getElementById('date-end');
+  const searchInput = document.getElementById('search-input');
+
   dateMode.addEventListener('change', () => {
     state.dateMode = dateMode.value;
-    customDates.hidden = state.dateMode !== 'custom';
-    applyGlobalFilters();
+    syncInputsFromDateMode();
+    if (state.dateMode !== 'custom') {
+      applyGlobalFilters();
+    }
   });
 
-  document.getElementById('date-start').addEventListener('change', applyGlobalFilters);
-  document.getElementById('date-end').addEventListener('change', applyGlobalFilters);
+  const onManualDateEdit = () => {
+    state.dateMode = 'custom';
+    dateMode.value = 'custom';
+  };
+  startEl.addEventListener('change', onManualDateEdit);
+  endEl.addEventListener('change', onManualDateEdit);
+
   document.getElementById('assessment-filter').addEventListener('change', (e) => {
     state.assessmentFilter = e.target.value;
     applyGlobalFilters();
@@ -695,17 +723,27 @@ function setupGlobalFilters() {
     state.searchField = e.target.value;
     applyGlobalFilters();
   });
-  const searchInput = document.getElementById('search-input');
-  searchInput.addEventListener('input', () => { state.searchQuery = searchInput.value; applyGlobalFilters(); });
-  document.getElementById('btn-search-go').addEventListener('click', applyGlobalFilters);
+
+  const runSearch = () => {
+    state.searchQuery = searchInput.value;
+    applyGlobalFilters();
+  };
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runSearch();
+    }
+  });
+  document.getElementById('btn-search-go').addEventListener('click', runSearch);
+
   document.getElementById('btn-clear-filters').addEventListener('click', () => {
     state.dateMode = 'all';
     state.assessmentFilter = 'ALL';
     state.searchQuery = '';
     dateMode.value = 'all';
-    customDates.hidden = true;
     document.getElementById('assessment-filter').value = 'ALL';
     searchInput.value = '';
+    syncInputsFromDateMode();
     applyGlobalFilters();
   });
 }
