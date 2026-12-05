@@ -638,9 +638,9 @@ button.m3-kpi-card:hover {
 
 /* Tables */
 .table-wrapper {
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: visible;
   max-inline-size: 100%;
-  max-block-size: min(560px, 64vh);
   container-type: inline-size;
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--radius-sm);
@@ -866,6 +866,38 @@ dialog::backdrop {
 .theme-fieldset { border: none; padding: 0; margin: 0; display: flex; align-items: center; justify-content: space-between; }
 .dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.35rem; }
 .spacer { flex: 1; }
+
+/* Floating Back to Top Button (Obsidian Ember FAB) */
+.m3-fab {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 35;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-lg);
+  border: 1px solid #ff8c24;
+  background: var(--md-ember-grad);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(255, 107, 0, 0.42);
+  transition: transform 180ms var(--m3-ease), box-shadow 180ms var(--m3-ease), opacity 180ms var(--m3-ease);
+}
+
+.m3-fab[hidden] {
+  display: none;
+}
+
+.m3-fab:hover {
+  transform: translateY(-3px) scale(1.05);
+  box-shadow: 0 10px 26px rgba(255, 107, 0, 0.55);
+}
+
+.m3-fab:active {
+  transform: scale(0.95);
+}
 
 .m3-snackbar {
   position: fixed;
