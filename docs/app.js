@@ -90,7 +90,13 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
   try {
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' });
     const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'Apps Script error.');
+    if (!data.ok) {
+      if (data.locked) {
+        showToast(data.error);
+        return;
+      }
+      throw new Error(data.error || 'Apps Script error.');
+    }
     state.allTasks = (data.tasks || []).map(normalizeTask);
     const syncLabel = data.lastSync ? `Last Sync: ${new Date(data.lastSync).toLocaleString()}` : 'Connected';
     updateConnectionBadge(`${syncLabel} · ${state.allTasks.length.toLocaleString()} total tasks in Sheet`, true);
