@@ -114,11 +114,16 @@ function normalizeTask(raw) {
   const basic = Number(raw['RE-Photo-basic']) || 0;
   const clientTag = String(raw['Client TAG'] || 'Unassigned').trim() || 'Unassigned';
   const client = String(raw['Client'] || clientTag || 'Unassigned').trim() || 'Unassigned';
-  const clientCombined = client !== 'Unassigned' ? client : clientTag;
+  const ctagValid = clientTag && !['Unassigned', 'nan', 'None', ''].includes(clientTag);
+  const cvalValid = client && !['Unassigned', 'nan', 'None', ''].includes(client);
+  const clientCombined = ctagValid && cvalValid && clientTag !== client
+    ? `${clientTag} - ${client}`
+    : (cvalValid ? client : (ctagValid ? clientTag : 'Unassigned'));
   const labelsRaw = String(raw['Labels'] || '').trim();
   const labelList = labelsRaw
     ? labelsRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean)
     : ['No Label'];
+  const createdMs = raw.Created ? Date.parse(raw.Created) || 0 : 0;
 
   return {
     Key: String(raw.Key || '').trim(),
@@ -135,7 +140,8 @@ function normalizeTask(raw) {
     Labels: labelsRaw || 'No Label',
     LabelList: labelList,
     Created: String(raw.Created || ''),
-    CreatedMs: raw.Created ? Date.parse(raw.Created) || 0 : 0,
+    CreatedMs: createdMs,
+    CreatedOslo: createdMs ? toOsloString(createdMs) : '',
     Deadline: String(raw['Deadline, Post-production'] || ''),
   };
 }
@@ -156,48 +162,72 @@ function populateAssessmentCombo() {
   if ([...select.options].some((o) => o.value === prev)) select.value = prev;
 }
 
-function getDateWindow() {
-  const now = new Date();
-  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
-  const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+const osloFmt = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Oslo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
 
-  if (state.dateMode === 'all') return [0, Infinity];
+function toOsloString(ms) {
+  return osloFmt.format(new Date(ms)).replace(' 24:', ' 00:');
+}
+
+function getOsloTodayYmd() {
+  return toOsloString(Date.now()).slice(0, 10);
+}
+
+function shiftYmd(ymd, deltaDays) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+function getDateWindow() {
+  if (state.dateMode === 'all') return ['', '\uffff'];
   if (state.dateMode === 'custom') {
     const s = document.getElementById('date-start').value;
     const e = document.getElementById('date-end').value;
-    return [s ? Date.parse(s + 'T00:00:00') : 0, e ? Date.parse(e + 'T23:59:59') : Infinity];
+    return [s ? `${s} 00:00:00` : '', e ? `${e} 23:59:59` : '\uffff'];
   }
+
+  const today = getOsloTodayYmd();
+  const [y, m, d] = today.split('-').map(Number);
+  const dow = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; // Mon=0..Sun=6
+
   if (state.dateMode === 'this_week') {
-    const day = (now.getDay() + 6) % 7;
-    const mon = new Date(now);
-    mon.setDate(now.getDate() - day);
-    return [startOfDay(mon), endOfDay(now)];
+    return [`${shiftYmd(today, -dow)} 00:00:00`, `${today} 23:59:59`];
   }
   if (state.dateMode === 'last_week') {
-    const day = (now.getDay() + 6) % 7;
-    const lastMon = new Date(now);
-    lastMon.setDate(now.getDate() - day - 7);
-    const lastSun = new Date(lastMon);
-    lastSun.setDate(lastMon.getDate() + 6);
-    return [startOfDay(lastMon), endOfDay(lastSun)];
+    const mon = shiftYmd(today, -dow - 7);
+    const sun = shiftYmd(mon, 6);
+    return [`${mon} 00:00:00`, `${sun} 23:59:59`];
   }
   if (state.dateMode === 'this_month') {
-    return [new Date(now.getFullYear(), now.getMonth(), 1).getTime(), endOfDay(now)];
+    return [`${today.slice(0, 7)}-01 00:00:00`, `${today} 23:59:59`];
   }
   if (state.dateMode === 'last_month') {
-    const start = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
-    const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999).getTime();
-    return [start, end];
+    const firstThis = new Date(Date.UTC(y, m - 1, 1));
+    const lastPrev = new Date(Date.UTC(y, m - 1, 0));
+    const prevStart = new Date(Date.UTC(lastPrev.getUTCFullYear(), lastPrev.getUTCMonth(), 1)).toISOString().slice(0, 10);
+    const prevEnd = lastPrev.toISOString().slice(0, 10);
+    return [`${prevStart} 00:00:00`, `${prevEnd} 23:59:59`];
   }
-  return [0, Infinity];
+  return ['', '\uffff'];
 }
 
 function applyGlobalFilters() {
-  const [minMs, maxMs] = getDateWindow();
+  const [minOslo, maxOslo] = getDateWindow();
   const q = state.searchQuery.trim().toLowerCase();
 
   state.filteredTasks = state.allTasks.filter((t) => {
-    if (t.CreatedMs < minMs || t.CreatedMs > maxMs) return false;
+    if (state.dateMode !== 'all') {
+      if (!t.CreatedOslo || t.CreatedOslo < minOslo || t.CreatedOslo > maxOslo) return false;
+    }
     if (state.assessmentFilter !== 'ALL' && t.Assessment !== state.assessmentFilter) return false;
     if (q) {
       const hay =
@@ -371,7 +401,7 @@ function renderTab4() {
 
   const monthMap = new Map();
   for (const t of state.allTasks) {
-    const ym = t.Created ? t.Created.slice(0, 7) : 'Unknown';
+    const ym = t.CreatedOslo ? t.CreatedOslo.slice(0, 7) : 'Unknown';
     const cur = monthMap.get(ym) || { name: ym, count: 0, output: 0 };
     cur.count += 1;
     cur.output += t.Output;
@@ -531,7 +561,7 @@ function renderTaskDetailTable(containerId, tableId, rows, cols) {
     const tr = document.createElement('tr');
     tr.className = 'task-row';
     const stClass = isDoneStatus(t.Status) ? 'done' : 'active';
-    const createdStr = t.Created ? t.Created.slice(0, 16).replace('T', ' ') : '—';
+    const createdStr = t.CreatedOslo ? t.CreatedOslo.slice(0, 16) : '—';
 
     tr.innerHTML = cols.map((c) => {
       if (c.key === 'Key') {
