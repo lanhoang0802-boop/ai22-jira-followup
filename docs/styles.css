@@ -309,33 +309,38 @@ body {
   border-color: color-mix(in oklab, var(--md-primary) 45%, var(--md-outline-variant));
 }
 
-/* Global Filter Control Bar (2 rows) */
+/* Global Filter Control Bar (2 balanced rows, dynamic fit & fill) */
 .filter-bar {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
 }
 
 .filter-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65rem 0.9rem;
+  width: 100%;
 }
 
 .filter-item {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--md-on-surface-variant);
+  white-space: nowrap;
+  flex: 0 1 auto;
 }
 
 .m3-select,
 .m3-input-sm {
-  min-height: 34px;
-  padding: 0.25rem 0.6rem;
+  min-height: 36px;
+  height: 36px;
+  padding: 0.25rem 0.7rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--md-outline-variant);
   background: var(--md-surface-container-lowest);
@@ -353,29 +358,31 @@ body {
 .custom-dates {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.65rem 0.9rem;
 }
 
 .search-cluster {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem;
-  flex: 1 1 260px;
-  justify-content: flex-end;
+  gap: 0.5rem;
+  flex: 1 1 300px;
+  min-width: 0;
 }
 
 .m3-search-box {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  min-height: 34px;
-  padding: 0 0.75rem;
+  gap: 0.5rem;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 0.85rem;
   border-radius: var(--radius-pill);
   background: var(--md-surface-container-lowest);
   border: 1px solid var(--md-outline-variant);
-  flex: 1 1 200px;
-  max-width: 320px;
+  flex: 1 1 220px;
+  min-width: 160px;
   transition: border-color 160ms var(--m3-ease), box-shadow 160ms var(--m3-ease);
 }
 
