@@ -138,11 +138,15 @@ function normalizeTask(raw) {
     : ['No Label'];
   const createdMs = raw.Created ? Date.parse(raw.Created) || 0 : 0;
 
+  const assessmentRaw = String(raw['Assessment point'] || 'unassessed..').trim() || 'unassessed..';
+  const assessmentList = assessmentRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+
   return {
     Key: String(raw.Key || '').trim(),
     Summary: String(raw.Summary || '').trim(),
     Status: String(raw.Status || 'Unknown').trim(),
-    Assessment: String(raw['Assessment point'] || 'unassessed..').trim(),
+    Assessment: assessmentRaw,
+    AssessmentList: assessmentList.length ? assessmentList : ['unassessed..'],
     ClientTAG: clientTag,
     Client: client,
     Client_Combined: clientCombined,
@@ -164,15 +168,24 @@ function updateConnectionBadge(text, connected) {
   document.getElementById('connection-label').textContent = text;
 }
 
-function populateAssessmentCombo() {
+function populateAssessmentCombo(tasksSource = state.allTasks) {
   const select = document.getElementById('assessment-filter');
   const prev = select.value;
-  const unique = [...new Set(state.allTasks.map((t) => t.Assessment))].sort((a, b) => collator.compare(a, b));
+  const set = new Set();
+  for (const t of tasksSource) {
+    for (const val of t.AssessmentList) set.add(val);
+  }
+  const unique = [...set].sort((a, b) => collator.compare(a, b));
   select.replaceChildren(
     new Option('All Assessment Points', 'ALL'),
     ...unique.map((v) => new Option(v, v))
   );
-  if ([...select.options].some((o) => o.value === prev)) select.value = prev;
+  if ([...select.options].some((o) => o.value === prev)) {
+    select.value = prev;
+  } else {
+    select.value = 'ALL';
+    state.assessmentFilter = 'ALL';
+  }
 }
 
 const osloFmt = new Intl.DateTimeFormat('sv-SE', {
@@ -237,11 +250,17 @@ function applyGlobalFilters() {
   const [minOslo, maxOslo] = getDateWindow();
   const q = state.searchQuery.trim().toLowerCase();
 
-  state.filteredTasks = state.allTasks.filter((t) => {
+  const dateFiltered = state.allTasks.filter((t) => {
     if (state.dateMode !== 'all') {
       if (!t.CreatedOslo || t.CreatedOslo < minOslo || t.CreatedOslo > maxOslo) return false;
     }
-    if (state.assessmentFilter !== 'ALL' && t.Assessment !== state.assessmentFilter) return false;
+    return true;
+  });
+
+  populateAssessmentCombo(dateFiltered);
+
+  state.filteredTasks = dateFiltered.filter((t) => {
+    if (state.assessmentFilter !== 'ALL' && !t.AssessmentList.includes(state.assessmentFilter)) return false;
     if (q) {
       const hay =
         state.searchField === 'all'
@@ -284,17 +303,29 @@ function renderTab1() {
   if (state.t1CardFilter === 'resolved') base = base.filter((t) => isDoneStatus(t.Status));
   else if (state.t1CardFilter === 'deviations') base = base.filter(isDeviation);
 
-  const keyField = state.t1GroupBy === 'Status' ? 'Status' : 'Assessment';
+  const isStatusMode = state.t1GroupBy === 'Status';
   document.getElementById('t1-left-title').textContent =
-    state.t1GroupBy === 'Status' ? 'Task Count per Jira Status' : 'Task Count per Assessment Point';
+    isStatusMode ? 'Task Count per Jira Status' : 'Task Count per Assessment Point';
 
-  const summary = groupCounts(base, (t) => t[keyField]);
+  let summary;
+  if (isStatusMode) {
+    summary = groupCounts(base, (t) => t.Status);
+  } else {
+    const map = new Map();
+    for (const t of base) {
+      for (const a of t.AssessmentList) map.set(a, (map.get(a) || 0) + 1);
+    }
+    summary = [...map.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+  }
+
   renderSummaryTable('t1-summary-container', summary, base.length, state.t1RowFilter, (name) => {
     state.t1RowFilter = state.t1RowFilter === name ? null : name;
     renderTab1();
   });
 
-  const rightRows = state.t1RowFilter ? base.filter((t) => t[keyField] === state.t1RowFilter) : base;
+  const rightRows = state.t1RowFilter
+    ? base.filter((t) => (isStatusMode ? t.Status === state.t1RowFilter : t.AssessmentList.includes(state.t1RowFilter)))
+    : base;
   const parts = [];
   if (state.t1CardFilter) parts.push(`Card: ${state.t1CardFilter}`);
   if (state.t1RowFilter) parts.push(`${state.t1GroupBy}: ${state.t1RowFilter}`);
