@@ -1,7 +1,7 @@
 # Google Apps Script + Google Sheet Setup Guide
 
 ## 1. Open Google Apps Script
-1. Open your connected Google Sheet (default ID in `Code.gs`: `1SSq6PkdoXHG9acQZCLyvm5Ef5zR79Kz-1gorn-uRDyE`), or go to [script.google.com](https://script.google.com) and create a **New Project**.
+1. Open your connected Google Sheet (default ID in `Code.gs`: `12iAVmAXFwILs0PmWMKsIlctgqdINNfZCqTnpO-oYwGY`), or go to [script.google.com](https://script.google.com) and create a **New Project**.
 2. Paste the contents of [`Code.gs`](./Code.gs) into the editor and save.
 
 ## 2. Store Jira Email & API Token Securely
@@ -10,7 +10,7 @@
    - `JIRA_BASE_URL`: `https://kolbiss.jira.com`
    - `JIRA_EMAIL`: `lanhoang0802@gmail.com`
    - `JIRA_API_TOKEN`: *(your Jira API token)*
-   - `SPREADSHEET_ID`: `1SSq6PkdoXHG9acQZCLyvm5Ef5zR79Kz-1gorn-uRDyE` *(or your target Sheet ID)*
+   - `SPREADSHEET_ID`: `12iAVmAXFwILs0PmWMKsIlctgqdINNfZCqTnpO-oYwGY` *(or your target Sheet ID)*
    - `SHEET_NAME`: `Jira_Tasks`
    - `APP_PIN` *(optional)*: A PIN/passcode if you want the web dashboard to prompt for a PIN before loading/syncing.
 
