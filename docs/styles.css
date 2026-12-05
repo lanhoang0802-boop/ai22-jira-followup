@@ -40,9 +40,10 @@
   --md-red: light-dark(#dc2626, #ea5358);
   --md-amber: light-dark(#d97706, #f7ba2b);
 
-  --md-elevation-1: 0 2px 6px rgba(0, 0, 0, 0.28);
-  --md-elevation-2: 0 6px 16px rgba(0, 0, 0, 0.42);
-  --md-elevation-3: 0 12px 28px rgba(0, 0, 0, 0.55);
+  --md-elevation-1: 0 6px 14px rgba(0, 0, 0, 0.42), 0 2px 4px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --md-elevation-2: 0 12px 26px rgba(0, 0, 0, 0.55), 0 4px 8px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --md-elevation-3: 0 18px 36px rgba(0, 0, 0, 0.65), 0 6px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --md-recessed: inset 0 2px 6px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.05);
 
   --m3-ease: cubic-bezier(0.2, 0, 0, 1);
   --radius-sm: 8px;
@@ -92,9 +93,10 @@ body {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.7rem 1.25rem;
-  background: color-mix(in oklab, var(--md-surface-container-lowest) 88%, transparent);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--md-surface-container) 94%, transparent), color-mix(in oklab, var(--md-surface-container-lowest) 92%, transparent));
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--md-outline-variant);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .top-bar-left {
@@ -224,14 +226,14 @@ body {
 .m3-btn-filled {
   background: var(--md-ember-grad);
   color: #ffffff;
-  box-shadow: 0 3px 12px rgba(255, 107, 0, 0.3);
+  box-shadow: 0 4px 14px rgba(255, 107, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -2px 0 rgba(0, 0, 0, 0.3);
 }
 
 .skew-btn {
-  border: 1px solid #ff6b00;
+  border: 1px solid #ff7b1c;
   background: linear-gradient(to right, #ff6b00, #ea5358);
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(255, 107, 0, 0.3);
+  box-shadow: 0 6px 18px rgba(255, 107, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -2px 0 rgba(0, 0, 0, 0.38);
 }
 
 .skew-btn span {
@@ -260,23 +262,28 @@ body {
 }
 
 .m3-btn-tonal {
-  background: var(--md-surface-container-high);
+  background: linear-gradient(180deg, var(--md-surface-container-high), var(--md-surface-container));
   border-color: var(--md-outline-variant);
   color: var(--md-on-surface);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.35);
 }
 
 .m3-btn-tonal:hover {
   border-color: var(--md-primary);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(255, 107, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .m3-btn-outlined {
-  background: transparent;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.18));
   border-color: var(--md-outline-variant);
   color: var(--md-primary);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .m3-btn-outlined:hover {
   border-color: var(--md-primary);
+  transform: translateY(-1px);
 }
 
 .m3-btn-text {
@@ -297,16 +304,18 @@ body {
 
 .m3-surface-card,
 .m3-card {
-  background: var(--md-surface-container-low);
+  background: linear-gradient(175deg, var(--md-surface-container) 0%, var(--md-surface-container-low) 100%);
   border: 1px solid var(--md-outline-variant);
+  border-top-color: rgba(255, 255, 255, 0.11);
   border-radius: var(--radius-md);
-  padding: 0.7rem 0.95rem;
+  padding: 0.75rem 1rem;
   box-shadow: var(--md-elevation-1);
-  transition: border-color 200ms var(--m3-ease), box-shadow 200ms var(--m3-ease);
+  transition: transform 200ms var(--m3-ease), border-color 200ms var(--m3-ease), box-shadow 200ms var(--m3-ease);
 }
 
 .m3-card:hover {
-  border-color: color-mix(in oklab, var(--md-primary) 45%, var(--md-outline-variant));
+  border-color: color-mix(in oklab, var(--md-primary) 50%, var(--md-outline-variant));
+  box-shadow: var(--md-elevation-2);
 }
 
 /* Global Filter Control Bar (2 balanced rows, dynamic fit & fill) */
@@ -347,6 +356,7 @@ body {
   color: var(--md-on-surface);
   font: inherit;
   font-size: 0.82rem;
+  box-shadow: var(--md-recessed);
 }
 
 .m3-select:focus,
@@ -381,6 +391,7 @@ body {
   border-radius: var(--radius-pill);
   background: var(--md-surface-container-lowest);
   border: 1px solid var(--md-outline-variant);
+  box-shadow: var(--md-recessed);
   flex: 1 1 220px;
   min-width: 160px;
   transition: border-color 160ms var(--m3-ease), box-shadow 160ms var(--m3-ease);
@@ -475,11 +486,12 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.14rem;
-  padding: 0.75rem 1rem;
+  padding: 0.8rem 1rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--md-outline-variant);
+  border-top-color: rgba(255, 255, 255, 0.12);
   border-left-width: 4px;
-  background: linear-gradient(170deg, var(--md-surface-container) 0%, var(--md-surface-container-lowest) 100%);
+  background: linear-gradient(165deg, var(--md-surface-container-high) 0%, var(--md-surface-container-lowest) 100%);
   color: var(--md-on-surface);
   font: inherit;
   box-shadow: var(--md-elevation-1);
@@ -491,9 +503,13 @@ button.m3-kpi-card {
 }
 
 button.m3-kpi-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-4px);
   border-color: var(--md-primary);
-  box-shadow: 0 8px 22px rgba(255, 107, 0, 0.22), var(--md-elevation-2);
+  box-shadow: 0 12px 26px rgba(255, 107, 0, 0.24), var(--md-elevation-2);
+}
+
+button.m3-kpi-card:active {
+  transform: translateY(-1px) scale(0.99);
 }
 
 .kpi-blue { border-left-color: var(--md-blue); }
@@ -645,6 +661,7 @@ button.m3-kpi-card:hover {
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--radius-sm);
   background: var(--md-surface-container-lowest);
+  box-shadow: var(--md-recessed);
 }
 
 table.m3-table {
