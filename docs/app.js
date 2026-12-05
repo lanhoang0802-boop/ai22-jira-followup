@@ -81,6 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadSavedConfig();
   setupTabs();
   setupFilters();
+  setupFetchDialog();
   setupSettingsDialog();
   setupActions();
   initializeData();
@@ -113,7 +114,7 @@ function loadDemoData() {
   applyFiltersAndRender();
 }
 
-async function fetchFromAppsScript(action) {
+async function fetchFromAppsScript(action, startStr = '', endStr = '') {
   if (!state.webappUrl) {
     showToast('Please set your Google Apps Script Web App URL in Settings.');
     document.getElementById('settings-dialog').showModal();
@@ -127,11 +128,11 @@ async function fetchFromAppsScript(action) {
   if (action === 'sync') {
     const now = new Date();
     const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    url.searchParams.set('start', formatDateForJql(past, true));
-    url.searchParams.set('end', formatDateForJql(now, false));
+    url.searchParams.set('start', startStr || formatDateForJql(past, true));
+    url.searchParams.set('end', endStr || formatDateForJql(now, false));
   }
 
-  const btn = action === 'sync' ? document.getElementById('btn-sync') : document.getElementById('btn-refresh');
+  const btn = action === 'sync' ? document.getElementById('btn-open-fetch') : document.getElementById('btn-refresh');
   btn.disabled = true;
   showToast(action === 'sync' ? 'Syncing Jira into Google Sheet...' : 'Loading rows from Google Sheet...');
 
@@ -719,9 +720,60 @@ function updateThemeButtons(activeTheme) {
   }
 }
 
+function setupFetchDialog() {
+  const dialog = document.getElementById('fetch-dialog');
+  const openBtn = document.getElementById('btn-open-fetch');
+  const startInput = document.getElementById('fetch-start');
+  const endInput = document.getElementById('fetch-end');
+
+  const setLast30Days = () => {
+    const now = new Date();
+    const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    startInput.value = toLocalInputString(past, true);
+    endInput.value = toLocalInputString(now, false);
+  };
+  setLast30Days();
+
+  document.getElementById('btn-fetch-30d').addEventListener('click', setLast30Days);
+
+  if (!('commandForElement' in HTMLButtonElement.prototype)) {
+    openBtn.addEventListener('click', () => dialog.showModal());
+    dialog.querySelector('[command="close"]')?.addEventListener('click', () => dialog.close());
+  }
+
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
+  }
+
+  dialog.addEventListener('close', async () => {
+    const val = dialog.returnValue;
+    dialog.returnValue = '';
+    if (val === 'fetch') {
+      const s = startInput.value.replace('T', ' ');
+      const e = endInput.value.replace('T', ' ');
+      if (s && e) {
+        await fetchFromAppsScript('sync', s, e);
+      }
+    }
+  });
+}
+
+function toLocalInputString(date, isStart) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const y = date.getFullYear();
+  const m = pad(date.getMonth() + 1);
+  const d = pad(date.getDate());
+  return `${y}-${m}-${d}T${isStart ? '00:00' : '23:59'}`;
+}
+
 function setupActions() {
   document.getElementById('btn-refresh').addEventListener('click', () => fetchFromAppsScript('read'));
-  document.getElementById('btn-sync').addEventListener('click', () => fetchFromAppsScript('sync'));
   document.getElementById('btn-export').addEventListener('click', exportCsv);
 }
 
