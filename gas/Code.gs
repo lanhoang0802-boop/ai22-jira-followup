@@ -171,7 +171,11 @@ function readTasksFromSheet() {
 function syncJiraToSheet(startDate, endDate) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(3000)) {
-    throw new Error('Another Jira sync is already running. Please wait a few seconds and click Reload Sheet.');
+    return {
+      ok: false,
+      locked: true,
+      error: 'Another user is syncing new data, currently unable to sync. Please wait a moment and try again.',
+    };
   }
 
   try {
