@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem('ai22-color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (_) {}
+  </script>
+  <title>AI22 · Jira Deviation Follow-Up</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="m3-top-bar">
+    <div class="top-bar-left">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 3v18h18" />
+          <path d="M7 15l4-4 4 3 5-6" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="app-title">AI22 · Jira Deviation Follow-Up</h1>
+        <p class="app-subtitle" id="connection-status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="connection-label">Demo Data · Connect Apps Script in Settings</span>
+        </p>
+      </div>
+    </div>
+
+    <div class="top-bar-actions">
+      <button type="button" class="m3-btn m3-btn-tonal" id="btn-refresh" title="Reload cached rows from Google Sheet">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <polyline points="21 3 21 9 15 9" />
+        </svg>
+        <span>Reload Sheet</span>
+      </button>
+      <button type="button" class="m3-btn m3-btn-filled" id="btn-sync" title="Fetch latest from Jira into Google Sheet">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 0 0 4.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 0 1-15.357-2m15.357 2H15" />
+        </svg>
+        <span>Sync Jira</span>
+      </button>
+      <button type="button" class="m3-btn m3-btn-outlined" id="btn-export">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        <span>Export CSV</span>
+      </button>
+      <button type="button" class="m3-icon-btn" id="btn-settings" command="show-modal" commandfor="settings-dialog" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="m3-container">
+    <!-- Filter & Search Toolbar -->
+    <section class="m3-surface-card filter-bar" aria-label="Filters and search">
+      <div class="chip-group" role="group" aria-label="Date range">
+        <button type="button" class="m3-chip" data-range="all" aria-pressed="true">All Time</button>
+        <button type="button" class="m3-chip" data-range="7d" aria-pressed="false">Last 7 Days</button>
+        <button type="button" class="m3-chip" data-range="30d" aria-pressed="false">Last 30 Days</button>
+        <button type="button" class="m3-chip" data-range="custom" aria-pressed="false">Custom</button>
+      </div>
+
+      <div class="custom-dates" id="custom-dates" hidden>
+        <label class="m3-field-inline">
+          <span>From</span>
+          <input type="date" id="date-start">
+        </label>
+        <label class="m3-field-inline">
+          <span>To</span>
+          <input type="date" id="date-end">
+        </label>
+      </div>
+
+      <div class="search-cluster">
+        <select id="search-field" class="m3-select" aria-label="Search field">
+          <option value="all">All Fields</option>
+          <option value="Key">Key</option>
+          <option value="Summary">Summary</option>
+          <option value="Status">Status</option>
+          <option value="Client">Client / TAG</option>
+          <option value="Company">Company</option>
+          <option value="Labels">Labels</option>
+        </select>
+        <div class="m3-search-box">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input type="search" id="search-input" placeholder="Search tasks, clients, labels..." aria-label="Search tasks">
+        </div>
+        <button type="button" class="m3-btn m3-btn-text" id="btn-clear-filters" hidden>Clear filters</button>
+      </div>
+    </section>
+
+    <!-- Active Filter Pill Banner -->
+    <div id="active-filter-banner" class="active-filter-banner" hidden>
+      <span id="active-filter-text"></span>
+      <button type="button" class="m3-btn m3-btn-text" id="btn-reset-drilldown">Reset selection</button>
+    </div>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid" aria-label="Key metrics">
+      <button type="button" class="m3-kpi-card" data-kpi="all">
+        <span class="kpi-label">Total Tasks</span>
+        <span class="kpi-value" id="kpi-total">0</span>
+        <span class="kpi-meta" id="kpi-total-meta">Matching current filter</span>
+      </button>
+      <button type="button" class="m3-kpi-card kpi-positive" data-kpi="done">
+        <span class="kpi-label">Done / Resolved</span>
+        <span class="kpi-value" id="kpi-done">0</span>
+        <span class="kpi-meta" id="kpi-done-meta">0% of total</span>
+      </button>
+      <button type="button" class="m3-kpi-card kpi-warn" data-kpi="active">
+        <span class="kpi-label">In Progress / Queue</span>
+        <span class="kpi-value" id="kpi-active">0</span>
+        <span class="kpi-meta" id="kpi-active-meta">Open workflow</span>
+      </button>
+      <div class="m3-kpi-card kpi-static">
+        <span class="kpi-label">Total Photo Output</span>
+        <span class="kpi-value" id="kpi-photos">0</span>
+        <span class="kpi-meta" id="kpi-photos-meta">HDR + Basic</span>
+      </div>
+    </section>
+
+    <!-- Material 3 Tabs -->
+    <section class="m3-tabs-shell">
+      <div class="m3-tablist" role="tablist" aria-label="Dashboard views">
+        <button type="button" role="tab" id="tab-status" aria-selected="true">Status &amp; Assessment</button>
+        <button type="button" role="tab" id="tab-labels" aria-selected="false">Labels Breakdown</button>
+        <button type="button" role="tab" id="tab-clients" aria-selected="false">Client &amp; Company</button>
+        <button type="button" role="tab" id="tab-tasks" aria-selected="false">All Tasks</button>
+      </div>
+
+      <!-- Tab 1: Status & Assessment -->
+      <div role="tabpanel" id="panel-status" aria-labelledby="tab-status" tabindex="0">
+        <div class="panel-surface">
+          <div class="split-grid">
+            <div class="m3-card">
+              <div class="card-header">
+                <h2>Status Distribution</h2>
+                <span class="card-hint">Click any row to filter tasks</span>
+              </div>
+              <div id="status-accordion" class="expand-list"></div>
+            </div>
+            <div class="m3-card">
+              <div class="card-header">
+                <h2>Assessment Points</h2>
+                <span class="card-hint">Click any row to expand or filter</span>
+              </div>
+              <div id="assessment-accordion" class="expand-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Labels -->
+      <div role="tabpanel" id="panel-labels" aria-labelledby="tab-labels" hidden="until-found">
+        <div class="panel-surface">
+          <div class="m3-card">
+            <div class="card-header">
+              <h2>Labels Summary</h2>
+              <span class="card-hint">Click a label to filter tasks below</span>
+            </div>
+            <div id="labels-chip-cloud" class="labels-cloud"></div>
+            <div id="labels-list" class="expand-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Client & Company -->
+      <div role="tabpanel" id="panel-clients" aria-labelledby="tab-clients" hidden="until-found">
+        <div class="panel-surface">
+          <div class="m3-card">
+            <div class="card-header">
+              <h2>Client &amp; Company Share</h2>
+              <div class="segmented-control" role="group" aria-label="Group by">
+                <button type="button" class="seg-btn" data-groupby="Client_Combined" aria-pressed="true">Client / TAG</button>
+                <button type="button" class="seg-btn" data-groupby="Company" aria-pressed="false">Company</button>
+              </div>
+            </div>
+            <div id="client-company-list" class="expand-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: All Tasks (Sortable & Expandable Table) -->
+      <div role="tabpanel" id="panel-tasks" aria-labelledby="tab-tasks" hidden="until-found">
+        <div class="panel-surface">
+          <div class="m3-card">
+            <div class="card-header">
+              <h2>Tasks Explorer</h2>
+              <span class="card-hint">Click a row to expand full details · Click column header to sort</span>
+            </div>
+            <div id="tasks-table-container"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Shared Filtered Tasks Preview below Tabs 1-3 -->
+    <section class="m3-card" id="shared-tasks-section" aria-label="Filtered tasks list">
+      <div class="card-header">
+        <h2 id="shared-tasks-title">Matching Tasks</h2>
+        <span class="card-hint" id="shared-tasks-count">0 tasks</span>
+      </div>
+      <div id="shared-tasks-container"></div>
+    </section>
+  </main>
+
+  <div id="sr-status" role="status" class="visually-hidden"></div>
+
+  <!-- Native Modal Dialog for Settings -->
+  <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <div class="dialog-surface">
+      <div class="dialog-header">
+        <h1 id="settings-title">Connection &amp; Appearance</h1>
+        <button type="button" class="m3-icon-btn" command="close" commandfor="settings-dialog" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="settings-form" method="dialog" class="dialog-body">
+        <label class="m3-input-group">
+          <span class="input-label">Google Apps Script Web App URL</span>
+          <input type="url" id="input-webapp-url" placeholder="https://script.google.com/macros/s/.../exec" autofocus>
+          <span class="input-help">Jira Email &amp; API Token stay safely inside Google Apps Script Properties.</span>
+        </label>
+
+        <label class="m3-input-group">
+          <span class="input-label">Optional App PIN</span>
+          <input type="password" id="input-app-pin" placeholder="Leave blank if APP_PIN is not set">
+        </label>
+
+        <fieldset class="theme-fieldset">
+          <legend class="input-label">Theme</legend>
+          <div class="segmented-control" role="group" aria-label="Color scheme">
+            <button type="button" class="seg-btn theme-btn" data-theme="light dark" aria-pressed="true">System</button>
+            <button type="button" class="seg-btn theme-btn" data-theme="light" aria-pressed="false">Light</button>
+            <button type="button" class="seg-btn theme-btn" data-theme="dark" aria-pressed="false">Dark</button>
+          </div>
+        </fieldset>
+
+        <div class="dialog-actions">
+          <button type="button" class="m3-btn m3-btn-text" id="btn-load-demo">Load Demo Data</button>
+          <div class="spacer"></div>
+          <button type="submit" value="cancel" class="m3-btn m3-btn-outlined">Cancel</button>
+          <button type="submit" value="save" class="m3-btn m3-btn-filled" id="btn-save-settings">Save &amp; Connect</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="toast" class="m3-snackbar" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
