@@ -1,4 +1,5 @@
 const JIRA_BROWSE_BASE = 'https://kolbiss.jira.com/browse/';
+const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxm26S7N94kqVnDFa2h0gBavzGj_yX5JuX8uXYdeHNO97y5k_2i-RVdKcFQjEa7wxfXDg/exec';
 
 const DEMO_TASKS = [
   {
@@ -87,7 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function loadSavedConfig() {
   try {
-    state.webappUrl = localStorage.getItem('ai22-webapp-url') || '';
+    state.webappUrl = localStorage.getItem('ai22-webapp-url') || DEFAULT_WEBAPP_URL;
     state.appPin = localStorage.getItem('ai22-app-pin') || '';
     const savedTheme = localStorage.getItem('ai22-color-scheme') || 'light dark';
     updateThemeButtons(savedTheme);
