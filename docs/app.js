@@ -45,7 +45,7 @@ function loadSavedConfig() {
   try {
     state.webappUrl = localStorage.getItem('ai22-webapp-url') || DEFAULT_WEBAPP_URL;
     state.appPin = localStorage.getItem('ai22-app-pin') || '';
-    updateThemeButtons(localStorage.getItem('ai22-color-scheme') || 'light dark');
+    updateThemeButtons(localStorage.getItem('ai22-color-scheme') || 'dark');
   } catch (_) {
     state.webappUrl = DEFAULT_WEBAPP_URL;
   }
