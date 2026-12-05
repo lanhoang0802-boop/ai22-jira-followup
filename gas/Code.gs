@@ -8,7 +8,7 @@
 
 const DEFAULTS = {
   JIRA_BASE_URL: 'https://kolbiss.jira.com',
-  SPREADSHEET_ID: '1SSq6PkdoXHG9acQZCLyvm5Ef5zR79Kz-1gorn-uRDyE',
+  SPREADSHEET_ID: '12iAVmAXFwILs0PmWMKsIlctgqdINNfZCqTnpO-oYwGY',
   SHEET_NAME: 'Jira_Tasks',
 };
 
