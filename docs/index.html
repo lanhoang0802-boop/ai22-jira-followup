@@ -69,63 +69,67 @@
   </header>
 
   <main class="m3-container">
-    <!-- 2. Global Filter Control Bar (matches main_window.py) -->
+    <!-- 2. Global Filter Control Bar (2 rows matching main_window.py + user layout) -->
     <section class="m3-surface-card filter-bar" aria-label="Global filters">
-      <div class="filter-item">
-        <label for="date-mode">Date Range:</label>
-        <select id="date-mode" class="m3-select">
-          <option value="all" selected>All Time</option>
-          <option value="this_week">This Week</option>
-          <option value="last_week">Last Week</option>
-          <option value="this_month">This Month</option>
-          <option value="last_month">Last Month</option>
-          <option value="custom">Custom Range</option>
-        </select>
-      </div>
-
-      <div class="custom-dates" id="custom-dates" hidden>
-        <label class="filter-item">
-          <span>From:</span>
-          <input type="date" id="date-start" class="m3-input-sm">
-        </label>
-        <label class="filter-item">
-          <span>To:</span>
-          <input type="date" id="date-end" class="m3-input-sm">
-        </label>
-      </div>
-
-      <div class="filter-item">
-        <label for="assessment-filter">Assessment Point:</label>
-        <select id="assessment-filter" class="m3-select">
-          <option value="ALL">All Assessment Points</option>
-        </select>
-      </div>
-
-      <div class="filter-item">
-        <label for="search-field">Search Field:</label>
-        <select id="search-field" class="m3-select">
-          <option value="all">All Fields</option>
-          <option value="Key">Key</option>
-          <option value="Summary">Summary</option>
-          <option value="Status">Status</option>
-          <option value="Assessment">Assessment Point</option>
-          <option value="ClientTAG">Client TAG</option>
-          <option value="Client">Client</option>
-          <option value="Company">Company</option>
-          <option value="Labels">Labels</option>
-        </select>
-      </div>
-
-      <div class="search-cluster">
-        <div class="m3-search-box">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input type="search" id="search-input" placeholder="Type keywords &amp; press Enter..." aria-label="Search keywords">
+      <div class="filter-row">
+        <div class="filter-item">
+          <label for="date-mode">Date Range:</label>
+          <select id="date-mode" class="m3-select">
+            <option value="all" selected>All Time</option>
+            <option value="this_week">This Week</option>
+            <option value="last_week">Last Week</option>
+            <option value="this_month">This Month</option>
+            <option value="last_month">Last Month</option>
+            <option value="custom">Custom Range</option>
+          </select>
         </div>
-        <button type="button" class="m3-btn m3-btn-tonal" id="btn-search-go">Search</button>
-        <button type="button" class="m3-btn m3-btn-text" id="btn-clear-filters" hidden>Reset</button>
+
+        <div class="custom-dates" id="custom-dates">
+          <label class="filter-item">
+            <span>From:</span>
+            <input type="date" id="date-start" class="m3-input-sm">
+          </label>
+          <label class="filter-item">
+            <span>To:</span>
+            <input type="date" id="date-end" class="m3-input-sm">
+          </label>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <div class="filter-item">
+          <label for="assessment-filter">Assessment Point:</label>
+          <select id="assessment-filter" class="m3-select">
+            <option value="ALL">All Assessment Points</option>
+          </select>
+        </div>
+
+        <div class="filter-item">
+          <label for="search-field">Search Field:</label>
+          <select id="search-field" class="m3-select">
+            <option value="all">All Fields</option>
+            <option value="Key">Key</option>
+            <option value="Summary">Summary</option>
+            <option value="Status">Status</option>
+            <option value="Assessment">Assessment Point</option>
+            <option value="ClientTAG">Client TAG</option>
+            <option value="Client">Client</option>
+            <option value="Company">Company</option>
+            <option value="Labels">Labels</option>
+          </select>
+        </div>
+
+        <div class="search-cluster">
+          <div class="m3-search-box">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input type="search" id="search-input" placeholder="Type keywords &amp; press Enter..." aria-label="Search keywords">
+          </div>
+          <button type="button" class="m3-btn m3-btn-tonal" id="btn-search-go">Search</button>
+          <button type="button" class="m3-btn m3-btn-text" id="btn-clear-filters" hidden>Reset</button>
+        </div>
       </div>
     </section>
 
