@@ -260,12 +260,10 @@ function isDeviation(t) {
 /* ---------------- TAB 1: Status Analysis ---------------- */
 function renderTab1() {
   const tasks = state.filteredTasks;
-  const uniqueStatuses = new Set(tasks.map((t) => t.Status)).size;
   const resolvedCount = tasks.filter((t) => isDoneStatus(t.Status)).length;
   const devCount = tasks.filter(isDeviation).length;
 
   document.getElementById('t1-total').textContent = tasks.length.toLocaleString();
-  document.getElementById('t1-statuses').textContent = uniqueStatuses.toLocaleString();
   document.getElementById('t1-resolved').textContent = resolvedCount.toLocaleString();
   document.getElementById('t1-resolved-meta').textContent = `${tasks.length ? ((resolvedCount / tasks.length) * 100).toFixed(1) : 0}% resolved`;
   document.getElementById('t1-deviations').textContent = devCount.toLocaleString();
@@ -753,7 +751,6 @@ function setupTabControls() {
     btn.addEventListener('click', () => {
       const val = btn.dataset.t1Kpi;
       if (val === 'all') { state.t1CardFilter = null; state.t1RowFilter = null; }
-      else if (val === 'statuses') { state.t1GroupBy = 'Status'; updatePressed('[data-t1-group]', 'Status', 't1Group'); }
       else { state.t1CardFilter = state.t1CardFilter === val ? null : val; state.t1RowFilter = null; }
       renderTab1();
     });
