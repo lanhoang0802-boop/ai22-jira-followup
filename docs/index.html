@@ -12,13 +12,14 @@
       }
     } catch (_) {}
   </script>
-  <title>AI22 · Jira Deviation Follow-Up</title>
+  <title>Jira Main Task Deviation Follow-Up Analyzer</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- 1. Global Header Bar -->
   <header class="m3-top-bar">
     <div class="top-bar-left">
       <div class="brand-mark" aria-hidden="true">
@@ -28,205 +29,295 @@
         </svg>
       </div>
       <div>
-        <h1 class="app-title">AI22 · Jira Deviation Follow-Up</h1>
+        <h1 class="app-title">Jira Main Task Deviation Follow-Up Analyzer</h1>
         <p class="app-subtitle" id="connection-status">
           <span class="status-dot" aria-hidden="true"></span>
-          <span id="connection-label">Demo Data · Connect Apps Script in Settings</span>
+          <span id="connection-label">Connecting to Google Sheet...</span>
         </p>
       </div>
     </div>
 
     <div class="top-bar-actions">
-      <button type="button" class="m3-btn m3-btn-tonal" id="btn-refresh" title="Reload cached rows from Google Sheet">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <button type="button" class="m3-btn m3-btn-tonal" id="btn-refresh" title="Reload rows from Google Sheet">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-2.64-6.36" />
           <polyline points="21 3 21 9 15 9" />
         </svg>
         <span>Reload Sheet</span>
       </button>
-      <button type="button" class="m3-btn m3-btn-filled" id="btn-open-fetch" command="show-modal" commandfor="fetch-dialog" title="Fetch Jira tasks for a date &amp; time range and merge into Google Sheet">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <button type="button" class="m3-btn m3-btn-filled" id="btn-open-fetch" command="show-modal" commandfor="fetch-dialog">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 0 0 4.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 0 1-15.357-2m15.357 2H15" />
         </svg>
-        <span>Fetch Jira Tasks</span>
+        <span>Fetch Jira Data</span>
+      </button>
+      <button type="button" class="m3-btn m3-btn-outlined" id="btn-copy">
+        <span>Copy Table</span>
       </button>
       <button type="button" class="m3-btn m3-btn-outlined" id="btn-export">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
         <span>Export CSV</span>
       </button>
       <button type="button" class="m3-icon-btn" id="btn-settings" command="show-modal" commandfor="settings-dialog" aria-label="Settings">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
       </button>
     </div>
   </header>
 
   <main class="m3-container">
-    <!-- Filter & Search Toolbar -->
-    <section class="m3-surface-card filter-bar" aria-label="Filters and search">
-      <div class="chip-group" role="group" aria-label="Date range">
-        <button type="button" class="m3-chip" data-range="all" aria-pressed="true">All Time</button>
-        <button type="button" class="m3-chip" data-range="7d" aria-pressed="false">Last 7 Days</button>
-        <button type="button" class="m3-chip" data-range="30d" aria-pressed="false">Last 30 Days</button>
-        <button type="button" class="m3-chip" data-range="custom" aria-pressed="false">Custom</button>
+    <!-- 2. Global Filter Control Bar (matches main_window.py) -->
+    <section class="m3-surface-card filter-bar" aria-label="Global filters">
+      <div class="filter-item">
+        <label for="date-mode">Date Range:</label>
+        <select id="date-mode" class="m3-select">
+          <option value="all" selected>All Time</option>
+          <option value="this_week">This Week</option>
+          <option value="last_week">Last Week</option>
+          <option value="this_month">This Month</option>
+          <option value="last_month">Last Month</option>
+          <option value="custom">Custom Range</option>
+        </select>
       </div>
 
       <div class="custom-dates" id="custom-dates" hidden>
-        <label class="m3-field-inline">
-          <span>From</span>
-          <input type="date" id="date-start">
+        <label class="filter-item">
+          <span>From:</span>
+          <input type="date" id="date-start" class="m3-input-sm">
         </label>
-        <label class="m3-field-inline">
-          <span>To</span>
-          <input type="date" id="date-end">
+        <label class="filter-item">
+          <span>To:</span>
+          <input type="date" id="date-end" class="m3-input-sm">
         </label>
       </div>
 
-      <div class="search-cluster">
-        <select id="search-field" class="m3-select" aria-label="Search field">
+      <div class="filter-item">
+        <label for="assessment-filter">Assessment Point:</label>
+        <select id="assessment-filter" class="m3-select">
+          <option value="ALL">All Assessment Points</option>
+        </select>
+      </div>
+
+      <div class="filter-item">
+        <label for="search-field">Search Field:</label>
+        <select id="search-field" class="m3-select">
           <option value="all">All Fields</option>
           <option value="Key">Key</option>
           <option value="Summary">Summary</option>
           <option value="Status">Status</option>
-          <option value="Client">Client / TAG</option>
+          <option value="Assessment">Assessment Point</option>
+          <option value="ClientTAG">Client TAG</option>
+          <option value="Client">Client</option>
           <option value="Company">Company</option>
           <option value="Labels">Labels</option>
         </select>
+      </div>
+
+      <div class="search-cluster">
         <div class="m3-search-box">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
-          <input type="search" id="search-input" placeholder="Search tasks, clients, labels..." aria-label="Search tasks">
+          <input type="search" id="search-input" placeholder="Type keywords &amp; press Enter..." aria-label="Search keywords">
         </div>
-        <button type="button" class="m3-btn m3-btn-text" id="btn-clear-filters" hidden>Clear filters</button>
+        <button type="button" class="m3-btn m3-btn-tonal" id="btn-search-go">Search</button>
+        <button type="button" class="m3-btn m3-btn-text" id="btn-clear-filters" hidden>Reset</button>
       </div>
     </section>
 
-    <!-- Active Filter Pill Banner -->
-    <div id="active-filter-banner" class="active-filter-banner" hidden>
-      <span id="active-filter-text"></span>
-      <button type="button" class="m3-btn m3-btn-text" id="btn-reset-drilldown">Reset selection</button>
-    </div>
-
-    <!-- KPI Cards -->
-    <section class="kpi-grid" aria-label="Key metrics">
-      <button type="button" class="m3-kpi-card" data-kpi="all">
-        <span class="kpi-label">Total Tasks</span>
-        <span class="kpi-value" id="kpi-total">0</span>
-        <span class="kpi-meta" id="kpi-total-meta">Matching current filter</span>
-      </button>
-      <button type="button" class="m3-kpi-card kpi-positive" data-kpi="done">
-        <span class="kpi-label">Done / Resolved</span>
-        <span class="kpi-value" id="kpi-done">0</span>
-        <span class="kpi-meta" id="kpi-done-meta">0% of total</span>
-      </button>
-      <button type="button" class="m3-kpi-card kpi-warn" data-kpi="active">
-        <span class="kpi-label">In Progress / Queue</span>
-        <span class="kpi-value" id="kpi-active">0</span>
-        <span class="kpi-meta" id="kpi-active-meta">Open workflow</span>
-      </button>
-      <div class="m3-kpi-card kpi-static">
-        <span class="kpi-label">Total Photo Output</span>
-        <span class="kpi-value" id="kpi-photos">0</span>
-        <span class="kpi-meta" id="kpi-photos-meta">HDR + Basic</span>
-      </div>
-    </section>
-
-    <!-- Material 3 Tabs -->
+    <!-- 3. Main Tab Widget (matches 5-tab structure) -->
     <section class="m3-tabs-shell">
-      <div class="m3-tablist" role="tablist" aria-label="Dashboard views">
-        <button type="button" role="tab" id="tab-status" aria-selected="true">Status &amp; Assessment</button>
-        <button type="button" role="tab" id="tab-labels" aria-selected="false">Labels Breakdown</button>
-        <button type="button" role="tab" id="tab-clients" aria-selected="false">Client &amp; Company</button>
-        <button type="button" role="tab" id="tab-tasks" aria-selected="false">All Tasks</button>
+      <div class="m3-tablist" role="tablist" aria-label="Analyzer tabs">
+        <button type="button" role="tab" id="tab-status" aria-selected="true">Tab 1: Status Analysis</button>
+        <button type="button" role="tab" id="tab-labels" aria-selected="false">Tab 2: Filter Labels</button>
+        <button type="button" role="tab" id="tab-clients" aria-selected="false">Tab 3: Client / Client TAG</button>
+        <button type="button" role="tab" id="tab-data" aria-selected="false">Tab 4: Data Management</button>
       </div>
 
-      <!-- Tab 1: Status & Assessment -->
+      <!-- TAB 1: Status Analysis -->
       <div role="tabpanel" id="panel-status" aria-labelledby="tab-status" tabindex="0">
         <div class="panel-surface">
-          <div class="split-grid">
-            <div class="m3-card">
-              <div class="card-header">
-                <h2>Status Distribution</h2>
-                <span class="card-hint">Click any row to filter tasks</span>
+          <div class="kpi-grid kpi-grid-4">
+            <button type="button" class="m3-kpi-card kpi-blue" data-t1-kpi="all">
+              <span class="kpi-label">Total Tasks</span>
+              <span class="kpi-value" id="t1-total">0</span>
+              <span class="kpi-meta">Click to show all</span>
+            </button>
+            <button type="button" class="m3-kpi-card kpi-purple" data-t1-kpi="statuses">
+              <span class="kpi-label">Unique Statuses</span>
+              <span class="kpi-value" id="t1-statuses">0</span>
+              <span class="kpi-meta" id="t1-statuses-meta">Status categories</span>
+            </button>
+            <button type="button" class="m3-kpi-card kpi-green" data-t1-kpi="resolved">
+              <span class="kpi-label">Resolved / Done</span>
+              <span class="kpi-value" id="t1-resolved">0</span>
+              <span class="kpi-meta" id="t1-resolved-meta">Click to filter resolved</span>
+            </button>
+            <button type="button" class="m3-kpi-card kpi-red" data-t1-kpi="deviations">
+              <span class="kpi-label">Deviations / Corrections</span>
+              <span class="kpi-value" id="t1-deviations">0</span>
+              <span class="kpi-meta">Click to filter deviations</span>
+            </button>
+          </div>
+
+          <div class="sub-toolbar">
+            <div class="radio-row">
+              <span class="sub-label">Group Summary By:</span>
+              <div class="segmented-control" role="group" aria-label="Group Summary By">
+                <button type="button" class="seg-btn" data-t1-group="Status" aria-pressed="true">Jira Status</button>
+                <button type="button" class="seg-btn" data-t1-group="Assessment" aria-pressed="false">Assessment Point</button>
               </div>
-              <div id="status-accordion" class="expand-list"></div>
             </div>
-            <div class="m3-card">
+            <span class="active-hint" id="t1-filter-status"></span>
+          </div>
+
+          <div class="splitter-grid splitter-34-66">
+            <div class="m3-card pane-card">
               <div class="card-header">
-                <h2>Assessment Points</h2>
-                <span class="card-hint">Click any row to expand or filter</span>
+                <h2 id="t1-left-title">Task Count per Jira Status</h2>
+                <span class="card-hint">Click row to filter</span>
               </div>
-              <div id="assessment-accordion" class="expand-list"></div>
+              <div id="t1-summary-container"></div>
+            </div>
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Detailed Assignments List</h2>
+                <span class="card-hint" id="t1-right-count">0 tasks · Click Key for Jira · Click row to expand</span>
+              </div>
+              <div id="t1-tasks-container"></div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Tab 2: Labels -->
+      <!-- TAB 2: Filter Labels -->
       <div role="tabpanel" id="panel-labels" aria-labelledby="tab-labels" hidden="until-found">
         <div class="panel-surface">
-          <div class="m3-card">
-            <div class="card-header">
-              <h2>Labels Summary</h2>
-              <span class="card-hint">Click a label to filter tasks below</span>
+          <div class="info-banner">
+            <strong>Multi-Label Exploder:</strong> Splits composite label cells into separate tags. Type a word below or click any label row.
+          </div>
+
+          <div class="sub-toolbar">
+            <div class="filter-item">
+              <label for="label-word-search">Search Label Word:</label>
+              <input type="search" id="label-word-search" class="m3-input-sm" placeholder="e.g. HDR, LostDetail...">
             </div>
-            <div id="labels-chip-cloud" class="labels-cloud"></div>
-            <div id="labels-list" class="expand-list"></div>
+            <div class="filter-item">
+              <label for="label-select">Select Label:</label>
+              <select id="label-select" class="m3-select">
+                <option value="ALL">All Labels</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="splitter-grid splitter-34-66">
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Label Frequency Summary</h2>
+                <span class="card-hint">Click row to filter</span>
+              </div>
+              <div id="t2-labels-container"></div>
+            </div>
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Tasks Matching Label</h2>
+                <span class="card-hint" id="t2-right-count">0 rows</span>
+              </div>
+              <div id="t2-tasks-container"></div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Tab 3: Client & Company -->
+      <!-- TAB 3: Client / Client TAG -->
       <div role="tabpanel" id="panel-clients" aria-labelledby="tab-clients" hidden="until-found">
         <div class="panel-surface">
-          <div class="m3-card">
-            <div class="card-header">
-              <h2>Client &amp; Company Share</h2>
-              <div class="segmented-control" role="group" aria-label="Group by">
-                <button type="button" class="seg-btn" data-groupby="Client_Combined" aria-pressed="true">Client / TAG</button>
-                <button type="button" class="seg-btn" data-groupby="Company" aria-pressed="false">Company</button>
+          <div class="sub-toolbar">
+            <div class="radio-row">
+              <span class="sub-label">Group Tasks By:</span>
+              <div class="segmented-control" role="group" aria-label="Group Tasks By">
+                <button type="button" class="seg-btn" data-t3-group="Client_Combined" aria-pressed="true">Client / Client TAG</button>
+                <button type="button" class="seg-btn" data-t3-group="Company" aria-pressed="false">Company</button>
               </div>
             </div>
-            <div id="client-company-list" class="expand-list"></div>
+            <span class="active-hint" id="t3-filter-status"></span>
           </div>
-        </div>
-      </div>
 
-      <!-- Tab 4: All Tasks (Sortable & Expandable Table) -->
-      <div role="tabpanel" id="panel-tasks" aria-labelledby="tab-tasks" hidden="until-found">
-        <div class="panel-surface">
-          <div class="m3-card">
-            <div class="card-header">
-              <h2>Tasks Explorer</h2>
-              <span class="card-hint">Click a row to expand full details · Click column header to sort</span>
+          <div class="kpi-grid kpi-grid-3">
+            <div class="m3-kpi-card kpi-blue kpi-static">
+              <span class="kpi-label">Total Entities</span>
+              <span class="kpi-value" id="t3-entities">0</span>
+              <span class="kpi-meta">Distinct Clients / Companies</span>
             </div>
-            <div id="tasks-table-container"></div>
+            <div class="m3-kpi-card kpi-green kpi-static">
+              <span class="kpi-label">Top Client / Company</span>
+              <span class="kpi-value kpi-value-sm" id="t3-top-entity">-</span>
+              <span class="kpi-meta" id="t3-top-meta">Highest volume</span>
+            </div>
+            <div class="m3-kpi-card kpi-amber kpi-static">
+              <span class="kpi-label">Unassigned Tasks</span>
+              <span class="kpi-value" id="t3-unassigned">0</span>
+              <span class="kpi-meta">Without Client or Company</span>
+            </div>
+          </div>
+
+          <div class="splitter-grid splitter-40-60">
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2 id="t3-left-title">Breakdown by Client / Client TAG</h2>
+                <span class="card-hint">Click row to filter</span>
+              </div>
+              <div id="t3-summary-container"></div>
+            </div>
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Filtered Task Details</h2>
+                <span class="card-hint" id="t3-right-count">0 tasks</span>
+              </div>
+              <div id="t3-tasks-container"></div>
+            </div>
           </div>
         </div>
       </div>
-    </section>
 
-    <!-- Shared Filtered Tasks Preview below Tabs 1-3 -->
-    <section class="m3-card" id="shared-tasks-section" aria-label="Filtered tasks list">
-      <div class="card-header">
-        <h2 id="shared-tasks-title">Matching Tasks</h2>
-        <span class="card-hint" id="shared-tasks-count">0 tasks</span>
+      <!-- TAB 4: Data Management -->
+      <div role="tabpanel" id="panel-data" aria-labelledby="tab-data" hidden="until-found">
+        <div class="panel-surface">
+          <div class="splitter-grid splitter-40-60">
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Sync &amp; Google Sheet Database</h2>
+              </div>
+              <div class="data-actions-stack">
+                <p class="card-hint">
+                  Connected Sheet: <a class="jira-link" href="https://docs.google.com/spreadsheets/d/12iAVmAXFwILs0PmWMKsIlctgqdINNfZCqTnpO-oYwGY/edit" target="_blank" rel="noopener">AI22 Jira Follow-Up DB (Jira_Tasks tab)</a>
+                </p>
+                <div class="btn-row">
+                  <button type="button" class="m3-btn m3-btn-filled" id="btn-dm-fetch-30d">Fetch Last 30 Days</button>
+                  <button type="button" class="m3-btn m3-btn-tonal" command="show-modal" commandfor="fetch-dialog">Fetch Custom Date/Time</button>
+                  <button type="button" class="m3-btn m3-btn-outlined" id="btn-dm-reload">Reload Sheet</button>
+                </div>
+                <div id="dm-stats" class="dm-stats-box"></div>
+              </div>
+            </div>
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Monthly Database Breakdown</h2>
+                <span class="card-hint">Stored in Google Sheet</span>
+              </div>
+              <div id="dm-monthly-container"></div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div id="shared-tasks-container"></div>
     </section>
   </main>
 
   <div id="sr-status" role="status" class="visually-hidden"></div>
 
-  <!-- Native Modal Dialog for Fetch Jira Date & Time Range -->
+  <!-- Fetch & Merge Jira Tasks Dialog -->
   <dialog id="fetch-dialog" closedby="any" aria-labelledby="fetch-title">
     <div class="dialog-surface">
       <div class="dialog-header">
@@ -261,7 +352,7 @@
     </div>
   </dialog>
 
-  <!-- Native Modal Dialog for Settings -->
+  <!-- Settings Dialog -->
   <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
     <div class="dialog-surface">
       <div class="dialog-header">
@@ -299,7 +390,7 @@
           <button type="button" class="m3-btn m3-btn-text" id="btn-load-demo">Load Demo Data</button>
           <div class="spacer"></div>
           <button type="submit" value="cancel" class="m3-btn m3-btn-outlined">Cancel</button>
-          <button type="submit" value="save" class="m3-btn m3-btn-filled" id="btn-save-settings">Save &amp; Connect</button>
+          <button type="submit" value="save" class="m3-btn m3-btn-filled">Save &amp; Connect</button>
         </div>
       </form>
     </div>
