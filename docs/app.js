@@ -336,13 +336,13 @@ function renderTab1() {
     { key: 'CreatedMs', label: 'Created Date', type: 'number' },
     { key: 'Key', label: 'Key', type: 'text' },
     { key: 'Summary', label: 'Summary', type: 'text' },
+    { key: 'Labels', label: 'Labels', type: 'text' },
     { key: 'Status', label: 'Status', type: 'text' },
     { key: 'Assessment', label: 'Assessment Point', type: 'text' },
     { key: 'Client_Combined', label: 'Client', type: 'text' },
     { key: 'Company', label: 'Company', type: 'text' },
     { key: 'HDR', label: 'RE-Photo-HDR', type: 'number' },
     { key: 'Basic', label: 'RE-Photo-basic', type: 'number' },
-    { key: 'Labels', label: 'Labels', type: 'text' },
   ]);
 }
 
@@ -421,13 +421,13 @@ function renderTab3() {
     { key: 'CreatedMs', label: 'Created', type: 'number' },
     { key: 'Key', label: 'Key', type: 'text' },
     { key: 'Summary', label: 'Summary', type: 'text' },
+    { key: 'Labels', label: 'Labels', type: 'text' },
     { key: 'Assessment', label: 'Assessment Point', type: 'text' },
     { key: 'Client_Combined', label: 'Client', type: 'text' },
     { key: 'Company', label: 'Company', type: 'text' },
     { key: 'HDR', label: 'RE-Photo-HDR', type: 'number' },
     { key: 'Basic', label: 'RE-Photo-basic', type: 'number' },
     { key: 'Status', label: 'Status', type: 'text' },
-    { key: 'Labels', label: 'Labels', type: 'text' },
   ]);
 }
 
@@ -547,7 +547,7 @@ function renderLabelsTaskTable(containerId, rows) {
 
   const table = document.createElement('table');
   table.className = 'm3-table wide-table';
-  table.innerHTML = `<thead><tr><th>Created Date</th><th>Matched Label</th><th>Key</th><th>Summary</th><th>Status</th><th>Client</th><th>All Row Labels</th></tr></thead>`;
+  table.innerHTML = `<thead><tr><th>Created Date</th><th>Matched Label</th><th>Key</th><th>Summary</th><th>All Row Labels</th><th>Status</th><th>Client</th></tr></thead>`;
   const tbody = document.createElement('tbody');
 
   for (const { label, task: t } of rows) {
@@ -560,9 +560,9 @@ function renderLabelsTaskTable(containerId, rows) {
       <td data-label="Matched Label">${escapeHtml(label)}</td>
       <td data-label="Key"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
       <td data-label="Summary">${escapeHtml(t.Summary)}</td>
+      <td data-label="All Row Labels">${escapeHtml(t.Labels)}</td>
       <td data-label="Status"><span class="status-pill ${stClass}">${escapeHtml(t.Status)}</span></td>
       <td data-label="Client">${escapeHtml(t.Client_Combined)}</td>
-      <td data-label="All Row Labels">${escapeHtml(t.Labels)}</td>
     `;
     tbody.appendChild(tr);
   }
