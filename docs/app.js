@@ -114,12 +114,18 @@ function normalizeTask(raw) {
   const hdr = Number(raw['RE-Photo-HDR']) || 0;
   const basic = Number(raw['RE-Photo-basic']) || 0;
   const clientTag = String(raw['Client TAG'] || 'Unassigned').trim() || 'Unassigned';
-  const client = String(raw['Client'] || clientTag || 'Unassigned').trim() || 'Unassigned';
-  const ctagValid = clientTag && !['Unassigned', 'nan', 'None', ''].includes(clientTag);
-  const cvalValid = client && !['Unassigned', 'nan', 'None', ''].includes(client);
-  const clientCombined = ctagValid && cvalValid && clientTag !== client
-    ? `${clientTag} - ${client}`
-    : (cvalValid ? client : (ctagValid ? clientTag : 'Unassigned'));
+  const client = String(raw['Client'] || 'Unassigned').trim() || 'Unassigned';
+  const isInvalid = (v) => !v || ['unassigned', 'nan', 'none', ''].includes(v.toLowerCase());
+  const ctagValid = !isInvalid(clientTag);
+  const cvalValid = !isInvalid(client);
+  let clientCombined = 'Unassigned';
+  if (ctagValid && cvalValid) {
+    clientCombined = clientTag.toLowerCase() === client.toLowerCase() ? clientTag : `${clientTag} - ${client}`;
+  } else if (cvalValid) {
+    clientCombined = client;
+  } else if (ctagValid) {
+    clientCombined = clientTag;
+  }
   const labelsRaw = String(raw['Labels'] || '').trim();
   const labelList = labelsRaw
     ? labelsRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean)
@@ -290,16 +296,16 @@ function renderTab1() {
   document.getElementById('t1-right-count').textContent = `${rightRows.length.toLocaleString()} tasks (showing up to 250)`;
 
   renderTaskDetailTable('t1-tasks-container', 't1-tasks-table', rightRows.slice(0, 250), [
+    { key: 'CreatedMs', label: 'Created Date', type: 'number' },
     { key: 'Key', label: 'Key', type: 'text' },
     { key: 'Summary', label: 'Summary', type: 'text' },
     { key: 'Status', label: 'Status', type: 'text' },
     { key: 'Assessment', label: 'Assessment Point', type: 'text' },
-    { key: 'ClientTAG', label: 'Client TAG', type: 'text' },
-    { key: 'Client', label: 'Client', type: 'text' },
+    { key: 'Client_Combined', label: 'Client', type: 'text' },
     { key: 'Company', label: 'Company', type: 'text' },
     { key: 'HDR', label: 'RE-Photo-HDR', type: 'number' },
     { key: 'Basic', label: 'RE-Photo-basic', type: 'number' },
-    { key: 'CreatedMs', label: 'Created Date', type: 'number' },
+    { key: 'Labels', label: 'Labels', type: 'text' },
   ]);
 }
 
@@ -375,16 +381,16 @@ function renderTab3() {
   document.getElementById('t3-right-count').textContent = `${rightRows.length.toLocaleString()} tasks (showing up to 250)`;
 
   renderTaskDetailTable('t3-tasks-container', 't3-tasks-table', rightRows.slice(0, 250), [
+    { key: 'CreatedMs', label: 'Created', type: 'number' },
     { key: 'Key', label: 'Key', type: 'text' },
     { key: 'Summary', label: 'Summary', type: 'text' },
     { key: 'Assessment', label: 'Assessment Point', type: 'text' },
-    { key: 'ClientTAG', label: 'Client TAG', type: 'text' },
-    { key: 'Client', label: 'Client', type: 'text' },
+    { key: 'Client_Combined', label: 'Client', type: 'text' },
     { key: 'Company', label: 'Company', type: 'text' },
     { key: 'HDR', label: 'RE-Photo-HDR', type: 'number' },
     { key: 'Basic', label: 'RE-Photo-basic', type: 'number' },
     { key: 'Status', label: 'Status', type: 'text' },
-    { key: 'CreatedMs', label: 'Created', type: 'number' },
+    { key: 'Labels', label: 'Labels', type: 'text' },
   ]);
 }
 
@@ -504,20 +510,21 @@ function renderLabelsTaskTable(containerId, rows) {
 
   const table = document.createElement('table');
   table.className = 'm3-table wide-table';
-  table.innerHTML = `<thead><tr><th>Matched Label</th><th>Key</th><th>Summary</th><th>Status</th><th>Client TAG</th><th>Client</th><th>All Row Labels</th></tr></thead>`;
+  table.innerHTML = `<thead><tr><th>Created Date</th><th>Matched Label</th><th>Key</th><th>Summary</th><th>Status</th><th>Client</th><th>All Row Labels</th></tr></thead>`;
   const tbody = document.createElement('tbody');
 
   for (const { label, task: t } of rows) {
     const tr = document.createElement('tr');
     tr.className = 'task-row';
     const stClass = isDoneStatus(t.Status) ? 'done' : 'active';
+    const createdStr = t.CreatedOslo ? t.CreatedOslo.slice(0, 16) : '—';
     tr.innerHTML = `
+      <td data-label="Created Date">${createdStr}</td>
       <td data-label="Matched Label">${escapeHtml(label)}</td>
       <td data-label="Key"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
       <td data-label="Summary">${escapeHtml(t.Summary)}</td>
       <td data-label="Status"><span class="status-pill ${stClass}">${escapeHtml(t.Status)}</span></td>
-      <td data-label="Client TAG">${escapeHtml(t.ClientTAG)}</td>
-      <td data-label="Client">${escapeHtml(t.Client)}</td>
+      <td data-label="Client">${escapeHtml(t.Client_Combined)}</td>
       <td data-label="All Row Labels">${escapeHtml(t.Labels)}</td>
     `;
     tbody.appendChild(tr);
@@ -867,6 +874,14 @@ function setupActions() {
   document.getElementById('btn-dm-fetch-30d').addEventListener('click', () => fetchFromAppsScript('sync'));
   document.getElementById('btn-export').addEventListener('click', exportCsv);
   document.getElementById('btn-copy').addEventListener('click', copyActiveTable);
+
+  const backToTop = document.getElementById('btn-back-to-top');
+  window.addEventListener('scroll', () => {
+    backToTop.hidden = window.scrollY < 280;
+  }, { passive: true });
+  backToTop.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
 }
 
 async function copyActiveTable() {
