@@ -377,14 +377,19 @@ function renderTab2() {
     renderTab2();
   }, 'Label Name');
 
-  const matching = exploded.filter((r) => {
-    if (word && !r.label.toLowerCase().includes(word)) return false;
-    if (state.t2LabelFilter !== 'ALL' && r.label !== state.t2LabelFilter) return false;
-    return true;
-  });
+  const seen = new Set();
+  const matchingTasks = [];
+  for (const r of exploded) {
+    if (word && !r.label.toLowerCase().includes(word)) continue;
+    if (state.t2LabelFilter !== 'ALL' && r.label !== state.t2LabelFilter) continue;
+    if (!seen.has(r.task.Key)) {
+      seen.add(r.task.Key);
+      matchingTasks.push(r.task);
+    }
+  }
 
-  document.getElementById('t2-right-count').textContent = `${matching.length.toLocaleString()} matched rows (up to 250)`;
-  renderLabelsTaskTable('t2-tasks-container', matching.slice(0, 250));
+  document.getElementById('t2-right-count').textContent = `${matchingTasks.length.toLocaleString()} tasks (up to 250)`;
+  renderLabelsTaskTable('t2-tasks-container', matchingTasks.slice(0, 250));
 }
 
 /* ---------------- TAB 3: Client / Client TAG ---------------- */
@@ -547,20 +552,19 @@ function renderLabelsTaskTable(containerId, rows) {
 
   const table = document.createElement('table');
   table.className = 'm3-table wide-table';
-  table.innerHTML = `<thead><tr><th>Created Date</th><th>Matched Label</th><th>Key</th><th>Summary</th><th>All Row Labels</th><th>Status</th><th>Client</th></tr></thead>`;
+  table.innerHTML = `<thead><tr><th>Created Date</th><th>Key</th><th>Summary</th><th>Labels</th><th>Status</th><th>Client</th></tr></thead>`;
   const tbody = document.createElement('tbody');
 
-  for (const { label, task: t } of rows) {
+  for (const t of rows) {
     const tr = document.createElement('tr');
     tr.className = 'task-row';
     const stClass = isDoneStatus(t.Status) ? 'done' : 'active';
     const createdStr = t.CreatedOslo ? t.CreatedOslo.slice(0, 16) : '—';
     tr.innerHTML = `
       <td data-label="Created Date">${createdStr}</td>
-      <td data-label="Matched Label">${escapeHtml(label)}</td>
       <td data-label="Key"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
       <td data-label="Summary">${escapeHtml(t.Summary)}</td>
-      <td data-label="All Row Labels">${escapeHtml(t.Labels)}</td>
+      <td data-label="Labels">${escapeHtml(t.Labels)}</td>
       <td data-label="Status"><span class="status-pill ${stClass}">${escapeHtml(t.Status)}</span></td>
       <td data-label="Client">${escapeHtml(t.Client_Combined)}</td>
     `;
