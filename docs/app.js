@@ -2,77 +2,30 @@ const JIRA_BROWSE_BASE = 'https://kolbiss.jira.com/browse/';
 const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxm26S7N94kqVnDFa2h0gBavzGj_yX5JuX8uXYdeHNO97y5k_2i-RVdKcFQjEa7wxfXDg/exec';
 
 const DEMO_TASKS = [
-  {
-    Key: 'IN-508197',
-    Summary: 'Botn 85 - Professional standard',
-    Status: 'In Progress',
-    'Assessment point': 'unassessed..',
-    'Client TAG': 'Megler1',
-    Client: 'Megler1 Oslo',
-    Company: 'Megler1',
-    'RE-Photo-HDR': 0,
-    'RE-Photo-basic': 50,
-    Labels: 'Standard, Priority',
-    Created: '2026-08-22T09:09:03.860+0200',
-    'Deadline, Post-production': '2026-08-22T18:00:00+0200',
-  },
-  {
-    Key: 'IN-508196',
-    Summary: 'Vikens Gate 18 - Professional standard',
-    Status: 'Scheduled for Processing',
-    'Assessment point': 'Approved',
-    'Client TAG': 'Krogsveen',
-    Client: 'Krogsveen Vest',
-    Company: 'Krogsveen',
-    'RE-Photo-HDR': 12,
-    'RE-Photo-basic': 10,
-    Labels: 'HDR, Re-edit',
-    Created: '2026-08-22T09:09:00.400+0200',
-    'Deadline, Post-production': '2026-08-22T17:00:00+0200',
-  },
-  {
-    Key: 'IN-508195',
-    Summary: 'Gvelvasen 10 Blefjell - XO editing',
-    Status: 'Done',
-    'Assessment point': 'Approved',
-    'Client TAG': 'PrivatMegleren',
-    Client: 'PrivatMegleren Drammen',
-    Company: 'PrivatMegleren',
-    'RE-Photo-HDR': 24,
-    'RE-Photo-basic': 0,
-    Labels: 'XO, HDR',
-    Created: '2026-08-20T09:04:26.551+0200',
-    'Deadline, Post-production': '2026-08-20T16:00:00+0200',
-  },
-  {
-    Key: 'IN-508194',
-    Summary: 'Batch 628 - Professional standard',
-    Status: 'Done',
-    'Assessment point': 'Correction A',
-    'Client TAG': 'Brent B',
-    Client: 'Brent B',
-    Company: 'ImageDesk',
-    'RE-Photo-HDR': 0,
-    'RE-Photo-basic': 8,
-    Labels: 'Standard, QC-Note',
-    Created: '2026-08-19T08:58:17.670+0200',
-    'Deadline, Post-production': '2026-08-19T19:00:00+0200',
-  },
+  { Key: 'IN-508197', Summary: 'Botn 85 - Professional standard', Status: 'In Progress', 'Assessment point': 'unassessed..', 'Client TAG': 'Megler1', Client: 'Megler1 Oslo', Company: 'Megler1', 'RE-Photo-HDR': 0, 'RE-Photo-basic': 50, Labels: 'Standard, Priority', Created: '2026-08-22T09:09:03.860+0200', 'Deadline, Post-production': '2026-08-22T18:00:00+0200' },
+  { Key: 'IN-508196', Summary: 'Vikens Gate 18 - Professional standard', Status: 'Scheduled for Processing', 'Assessment point': 'Approved', 'Client TAG': 'Krogsveen', Client: 'Krogsveen Vest', Company: 'Krogsveen', 'RE-Photo-HDR': 12, 'RE-Photo-basic': 10, Labels: 'HDR, Re-edit', Created: '2026-08-22T09:09:00.400+0200', 'Deadline, Post-production': '2026-08-22T17:00:00+0200' },
+  { Key: 'IN-508195', Summary: 'Gvelvasen 10 Blefjell - XO editing', Status: 'Done', 'Assessment point': 'Approved', 'Client TAG': 'PrivatMegleren', Client: 'PrivatMegleren Drammen', Company: 'PrivatMegleren', 'RE-Photo-HDR': 24, 'RE-Photo-basic': 0, Labels: 'XO, HDR', Created: '2026-08-20T09:04:26.551+0200', 'Deadline, Post-production': '2026-08-20T16:00:00+0200' },
+  { Key: 'IN-508194', Summary: 'Batch 628 - Professional standard', Status: 'Done', 'Assessment point': 'Correction A', 'Client TAG': 'Brent B', Client: 'Brent B', Company: 'ImageDesk', 'RE-Photo-HDR': 0, 'RE-Photo-basic': 8, Labels: 'Standard, QC-Note', Created: '2026-08-19T08:58:17.670+0200', 'Deadline, Post-production': '2026-08-19T19:00:00+0200' },
 ];
 
 const state = {
   allTasks: [],
   filteredTasks: [],
-  dateRange: 'all',
+  dateMode: 'all',
+  assessmentFilter: 'ALL',
   searchField: 'all',
   searchQuery: '',
-  drilldown: null, // { type: 'status' | 'assessment' | 'label' | 'client' | 'kpi', value: string }
-  groupBy: 'Client_Combined',
+  t1GroupBy: 'Status',
+  t1CardFilter: null,
+  t1RowFilter: null,
+  t2LabelFilter: 'ALL',
+  t2WordSearch: '',
+  t3GroupBy: 'Client_Combined',
+  t3RowFilter: null,
   expandedKeys: new Set(),
-  sort: { key: 'Created', dir: 'descending' },
   webappUrl: '',
   appPin: '',
-  isLive: false,
+  activeTabId: 'tab-status',
 };
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -80,7 +33,8 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 document.addEventListener('DOMContentLoaded', () => {
   loadSavedConfig();
   setupTabs();
-  setupFilters();
+  setupGlobalFilters();
+  setupTabControls();
   setupFetchDialog();
   setupSettingsDialog();
   setupActions();
@@ -91,27 +45,24 @@ function loadSavedConfig() {
   try {
     state.webappUrl = localStorage.getItem('ai22-webapp-url') || DEFAULT_WEBAPP_URL;
     state.appPin = localStorage.getItem('ai22-app-pin') || '';
-    const savedTheme = localStorage.getItem('ai22-color-scheme') || 'light dark';
-    updateThemeButtons(savedTheme);
-  } catch (_) {}
-
+    updateThemeButtons(localStorage.getItem('ai22-color-scheme') || 'light dark');
+  } catch (_) {
+    state.webappUrl = DEFAULT_WEBAPP_URL;
+  }
   document.getElementById('input-webapp-url').value = state.webappUrl;
   document.getElementById('input-app-pin').value = state.appPin;
 }
 
 async function initializeData() {
-  if (state.webappUrl) {
-    await fetchFromAppsScript('read');
-  } else {
-    loadDemoData();
-  }
+  if (state.webappUrl) await fetchFromAppsScript('read');
+  else loadDemoData();
 }
 
 function loadDemoData() {
   state.allTasks = DEMO_TASKS.map(normalizeTask);
-  state.isLive = false;
   updateConnectionBadge('Demo Data · Connect Apps Script in Settings', false);
-  applyFiltersAndRender();
+  populateAssessmentCombo();
+  applyGlobalFilters();
 }
 
 async function fetchFromAppsScript(action, startStr = '', endStr = '') {
@@ -134,23 +85,21 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
 
   const btn = action === 'sync' ? document.getElementById('btn-open-fetch') : document.getElementById('btn-refresh');
   btn.disabled = true;
-  showToast(action === 'sync' ? 'Syncing Jira into Google Sheet...' : 'Loading rows from Google Sheet...');
+  showToast(action === 'sync' ? 'Fetching from Jira & merging into Google Sheet...' : 'Loading rows from Google Sheet...');
 
   try {
     const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' });
     const data = await res.json();
-    if (!data.ok) {
-      throw new Error(data.error || 'Apps Script returned an error.');
-    }
+    if (!data.ok) throw new Error(data.error || 'Apps Script error.');
     state.allTasks = (data.tasks || []).map(normalizeTask);
-    state.isLive = true;
-    const syncLabel = data.lastSync ? ` · Synced ${new Date(data.lastSync).toLocaleString()}` : '';
-    updateConnectionBadge(`Google Sheet Connected (${state.allTasks.length.toLocaleString()} tasks)${syncLabel}`, true);
-    applyFiltersAndRender();
+    const syncLabel = data.lastSync ? `Last Sync: ${new Date(data.lastSync).toLocaleString()}` : 'Connected';
+    updateConnectionBadge(`${syncLabel} · ${state.allTasks.length.toLocaleString()} total tasks in Sheet`, true);
+    populateAssessmentCombo();
+    applyGlobalFilters();
     showToast(
       action === 'sync'
-        ? `Synced ${data.syncedCount ?? 0} tasks from Jira into Google Sheet.`
-        : `Loaded ${state.allTasks.length.toLocaleString()} tasks from Google Sheet.`
+        ? `Fetched ${data.syncedCount ?? 0} tasks (${data.appendedCount ?? 0} new) into Jira_Tasks.`
+        : `Loaded ${state.allTasks.length.toLocaleString()} tasks from Jira_Tasks.`
     );
   } catch (err) {
     showToast(`Connection error: ${err.message}`);
@@ -163,12 +112,12 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
 function normalizeTask(raw) {
   const hdr = Number(raw['RE-Photo-HDR']) || 0;
   const basic = Number(raw['RE-Photo-basic']) || 0;
-  const clientTag = String(raw['Client TAG'] || 'Unassigned').trim();
-  const client = String(raw['Client'] || clientTag || 'Unassigned').trim();
+  const clientTag = String(raw['Client TAG'] || 'Unassigned').trim() || 'Unassigned';
+  const client = String(raw['Client'] || clientTag || 'Unassigned').trim() || 'Unassigned';
   const clientCombined = client !== 'Unassigned' ? client : clientTag;
   const labelsRaw = String(raw['Labels'] || '').trim();
   const labelList = labelsRaw
-    ? labelsRaw.split(',').map((s) => s.trim()).filter(Boolean)
+    ? labelsRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean)
     : ['No Label'];
 
   return {
@@ -179,7 +128,7 @@ function normalizeTask(raw) {
     ClientTAG: clientTag,
     Client: client,
     Client_Combined: clientCombined,
-    Company: String(raw.Company || 'Unassigned').trim(),
+    Company: String(raw.Company || 'Unassigned').trim() || 'Unassigned',
     HDR: hdr,
     Basic: basic,
     Output: hdr + basic,
@@ -192,245 +141,372 @@ function normalizeTask(raw) {
 }
 
 function updateConnectionBadge(text, connected) {
-  const subtitle = document.getElementById('connection-status');
-  subtitle.classList.toggle('connected', connected);
+  document.getElementById('connection-status').classList.toggle('connected', connected);
   document.getElementById('connection-label').textContent = text;
 }
 
-function applyFiltersAndRender() {
-  const now = Date.now();
-  const startVal = document.getElementById('date-start').value;
-  const endVal = document.getElementById('date-end').value;
-  const q = state.searchQuery.toLowerCase();
+function populateAssessmentCombo() {
+  const select = document.getElementById('assessment-filter');
+  const prev = select.value;
+  const unique = [...new Set(state.allTasks.map((t) => t.Assessment))].sort((a, b) => collator.compare(a, b));
+  select.replaceChildren(
+    new Option('All Assessment Points', 'ALL'),
+    ...unique.map((v) => new Option(v, v))
+  );
+  if ([...select.options].some((o) => o.value === prev)) select.value = prev;
+}
+
+function getDateWindow() {
+  const now = new Date();
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+  const endOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+
+  if (state.dateMode === 'all') return [0, Infinity];
+  if (state.dateMode === 'custom') {
+    const s = document.getElementById('date-start').value;
+    const e = document.getElementById('date-end').value;
+    return [s ? Date.parse(s + 'T00:00:00') : 0, e ? Date.parse(e + 'T23:59:59') : Infinity];
+  }
+  if (state.dateMode === 'this_week') {
+    const day = (now.getDay() + 6) % 7;
+    const mon = new Date(now);
+    mon.setDate(now.getDate() - day);
+    return [startOfDay(mon), endOfDay(now)];
+  }
+  if (state.dateMode === 'last_week') {
+    const day = (now.getDay() + 6) % 7;
+    const lastMon = new Date(now);
+    lastMon.setDate(now.getDate() - day - 7);
+    const lastSun = new Date(lastMon);
+    lastSun.setDate(lastMon.getDate() + 6);
+    return [startOfDay(lastMon), endOfDay(lastSun)];
+  }
+  if (state.dateMode === 'this_month') {
+    return [new Date(now.getFullYear(), now.getMonth(), 1).getTime(), endOfDay(now)];
+  }
+  if (state.dateMode === 'last_month') {
+    const start = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
+    const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999).getTime();
+    return [start, end];
+  }
+  return [0, Infinity];
+}
+
+function applyGlobalFilters() {
+  const [minMs, maxMs] = getDateWindow();
+  const q = state.searchQuery.trim().toLowerCase();
 
   state.filteredTasks = state.allTasks.filter((t) => {
-    if (state.dateRange === '7d' && t.CreatedMs < now - 7 * 86400000) return false;
-    if (state.dateRange === '30d' && t.CreatedMs < now - 30 * 86400000) return false;
-    if (state.dateRange === 'custom') {
-      if (startVal && t.CreatedMs < Date.parse(startVal + 'T00:00:00')) return false;
-      if (endVal && t.CreatedMs > Date.parse(endVal + 'T23:59:59')) return false;
-    }
-
+    if (t.CreatedMs < minMs || t.CreatedMs > maxMs) return false;
+    if (state.assessmentFilter !== 'ALL' && t.Assessment !== state.assessmentFilter) return false;
     if (q) {
       const hay =
         state.searchField === 'all'
-          ? `${t.Key} ${t.Summary} ${t.Status} ${t.Assessment} ${t.Client_Combined} ${t.Company} ${t.Labels}`.toLowerCase()
-          : String(t[state.searchField === 'Client' ? 'Client_Combined' : state.searchField] || '').toLowerCase();
+          ? `${t.Key} ${t.Summary} ${t.Status} ${t.Assessment} ${t.ClientTAG} ${t.Client} ${t.Company} ${t.Labels}`.toLowerCase()
+          : String(t[state.searchField] || '').toLowerCase();
       if (!hay.includes(q)) return false;
     }
-
-    if (state.drilldown) {
-      const d = state.drilldown;
-      if (d.type === 'status' && t.Status !== d.value) return false;
-      if (d.type === 'assessment' && t.Assessment !== d.value) return false;
-      if (d.type === 'label' && !t.LabelList.includes(d.value)) return false;
-      if (d.type === 'client' && t[state.groupBy] !== d.value) return false;
-      if (d.type === 'kpi' && d.value === 'done' && !isDoneStatus(t.Status)) return false;
-      if (d.type === 'kpi' && d.value === 'active' && isDoneStatus(t.Status)) return false;
-    }
-
     return true;
   });
 
-  renderFilterBanner();
-  renderKPIs();
-  renderStatusAndAssessment();
-  renderLabels();
-  renderClientCompany();
-  renderTasksTables();
+  document.getElementById('btn-clear-filters').hidden =
+    state.dateMode === 'all' && state.assessmentFilter === 'ALL' && !q;
+
+  renderTab1();
+  renderTab2();
+  renderTab3();
+  renderTab4();
 }
 
-function isDoneStatus(status) {
-  return /done|closed|resolved|deliver|completed/i.test(status);
+function isDoneStatus(s) {
+  return /done|closed|resolved|deliver|completed/i.test(s);
 }
 
-function renderFilterBanner() {
-  const banner = document.getElementById('active-filter-banner');
-  const clearBtn = document.getElementById('btn-clear-filters');
-  clearBtn.hidden = !(state.searchQuery || state.dateRange !== 'all' || state.drilldown);
-
-  if (!state.drilldown) {
-    banner.hidden = true;
-    return;
-  }
-  banner.hidden = false;
-  document.getElementById('active-filter-text').textContent =
-    `Filtered by ${state.drilldown.type}: "${state.drilldown.value}" (${state.filteredTasks.length} tasks)`;
+function isDeviation(t) {
+  return /correction|deviation|reject/i.test(t.Assessment) || /correction|deviation|re-edit/i.test(t.Labels);
 }
 
-function renderKPIs() {
+/* ---------------- TAB 1: Status Analysis ---------------- */
+function renderTab1() {
   const tasks = state.filteredTasks;
-  const total = tasks.length;
-  const done = tasks.filter((t) => isDoneStatus(t.Status)).length;
-  const active = total - done;
-  const photos = tasks.reduce((acc, t) => acc + t.Output, 0);
+  const uniqueStatuses = new Set(tasks.map((t) => t.Status)).size;
+  const resolvedCount = tasks.filter((t) => isDoneStatus(t.Status)).length;
+  const devCount = tasks.filter(isDeviation).length;
 
-  document.getElementById('kpi-total').textContent = total.toLocaleString();
-  document.getElementById('kpi-done').textContent = done.toLocaleString();
-  document.getElementById('kpi-done-meta').textContent = `${total ? ((done / total) * 100).toFixed(1) : 0}% of total`;
-  document.getElementById('kpi-active').textContent = active.toLocaleString();
-  document.getElementById('kpi-photos').textContent = photos.toLocaleString();
-}
+  document.getElementById('t1-total').textContent = tasks.length.toLocaleString();
+  document.getElementById('t1-statuses').textContent = uniqueStatuses.toLocaleString();
+  document.getElementById('t1-resolved').textContent = resolvedCount.toLocaleString();
+  document.getElementById('t1-resolved-meta').textContent = `${tasks.length ? ((resolvedCount / tasks.length) * 100).toFixed(1) : 0}% resolved`;
+  document.getElementById('t1-deviations').textContent = devCount.toLocaleString();
 
-function renderStatusAndAssessment() {
-  renderExpandSummary('status-accordion', groupCounts(state.filteredTasks, (t) => t.Status), 'status');
-  renderExpandSummary('assessment-accordion', groupCounts(state.filteredTasks, (t) => t.Assessment), 'assessment');
-}
+  let base = tasks;
+  if (state.t1CardFilter === 'resolved') base = base.filter((t) => isDoneStatus(t.Status));
+  else if (state.t1CardFilter === 'deviations') base = base.filter(isDeviation);
 
-function renderLabels() {
-  const countsMap = new Map();
-  for (const t of state.filteredTasks) {
-    for (const lbl of t.LabelList) {
-      const entry = countsMap.get(lbl) || { name: lbl, count: 0, output: 0 };
-      entry.count += 1;
-      entry.output += t.Output;
-      countsMap.set(lbl, entry);
-    }
-  }
-  const items = [...countsMap.values()].sort((a, b) => b.count - a.count);
+  const keyField = state.t1GroupBy === 'Status' ? 'Status' : 'Assessment';
+  document.getElementById('t1-left-title').textContent =
+    state.t1GroupBy === 'Status' ? 'Task Count per Jira Status' : 'Task Count per Assessment Point';
 
-  const cloud = document.getElementById('labels-chip-cloud');
-  cloud.replaceChildren(
-    ...items.slice(0, 24).map((item) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'm3-chip';
-      const active = state.drilldown?.type === 'label' && state.drilldown.value === item.name;
-      btn.setAttribute('aria-pressed', String(active));
-      btn.textContent = `${item.name} (${item.count})`;
-      btn.addEventListener('click', () => toggleDrilldown('label', item.name));
-      return btn;
-    })
-  );
-
-  renderExpandSummary('labels-list', items, 'label');
-}
-
-function renderClientCompany() {
-  const items = groupCounts(state.filteredTasks, (t) => t[state.groupBy]);
-  renderExpandSummary('client-company-list', items, 'client');
-}
-
-function groupCounts(tasks, keyFn) {
-  const map = new Map();
-  for (const t of tasks) {
-    const k = keyFn(t) || 'Unassigned';
-    const entry = map.get(k) || { name: k, count: 0, output: 0 };
-    entry.count += 1;
-    entry.output += t.Output;
-    map.set(k, entry);
-  }
-  return [...map.values()].sort((a, b) => b.count - a.count);
-}
-
-function renderExpandSummary(containerId, items, drillType) {
-  const container = document.getElementById(containerId);
-  const total = Math.max(1, state.filteredTasks.length);
-  const totalOutput = Math.max(1, state.filteredTasks.reduce((s, t) => s + t.Output, 0));
-
-  if (items.length === 0) {
-    container.innerHTML = '<p class="card-hint">No matching records.</p>';
-    return;
-  }
-
-  const nodes = items.map((item) => {
-    const pct = ((item.count / total) * 100).toFixed(1);
-    const outPct = ((item.output / totalOutput) * 100).toFixed(1);
-
-    const wrap = document.createElement('div');
-    wrap.className = 'expand-item';
-
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'expand-trigger';
-    trigger.setAttribute('aria-expanded', 'false');
-    trigger.innerHTML = `
-      <span class="expand-title">${escapeHtml(item.name)}</span>
-      <span class="expand-metrics">${item.count.toLocaleString()} tasks (${pct}%) · ${item.output.toLocaleString()} photos</span>
-      <svg class="expand-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <polyline points="6 9 12 15 18 9" />
-      </svg>
-    `;
-
-    const bar = document.createElement('div');
-    bar.className = 'progress-track';
-    bar.innerHTML = `<div class="progress-fill" style="width:${pct}%"></div>`;
-
-    const body = document.createElement('div');
-    body.className = 'expand-body';
-    body.innerHTML = `
-      <div class="expand-body-inner">
-        <div class="expand-detail-pad">
-          <span>Share: <strong>${pct}%</strong> of tasks · <strong>${outPct}%</strong> of photo output</span>
-          <button type="button" class="m3-btn m3-btn-tonal filter-action-btn">Filter matching tasks</button>
-        </div>
-      </div>
-    `;
-
-    trigger.addEventListener('click', () => {
-      const open = wrap.classList.toggle('open');
-      trigger.setAttribute('aria-expanded', String(open));
-    });
-
-    body.querySelector('.filter-action-btn').addEventListener('click', () => {
-      toggleDrilldown(drillType, item.name);
-    });
-
-    wrap.append(trigger, bar, body);
-    return wrap;
+  const summary = groupCounts(base, (t) => t[keyField]);
+  renderSummaryTable('t1-summary-container', summary, base.length, state.t1RowFilter, (name) => {
+    state.t1RowFilter = state.t1RowFilter === name ? null : name;
+    renderTab1();
   });
 
-  container.replaceChildren(...nodes);
-}
+  const rightRows = state.t1RowFilter ? base.filter((t) => t[keyField] === state.t1RowFilter) : base;
+  const parts = [];
+  if (state.t1CardFilter) parts.push(`Card: ${state.t1CardFilter}`);
+  if (state.t1RowFilter) parts.push(`${state.t1GroupBy}: ${state.t1RowFilter}`);
+  document.getElementById('t1-filter-status').textContent = parts.length ? `Active Filter: ${parts.join(' · ')}` : '';
+  document.getElementById('t1-right-count').textContent = `${rightRows.length.toLocaleString()} tasks (showing up to 250)`;
 
-function toggleDrilldown(type, value) {
-  if (state.drilldown && state.drilldown.type === type && state.drilldown.value === value) {
-    state.drilldown = null;
-  } else {
-    state.drilldown = { type, value };
-  }
-  applyFiltersAndRender();
-}
-
-function renderTasksTables() {
-  const countEl = document.getElementById('shared-tasks-count');
-  countEl.textContent = `${state.filteredTasks.length.toLocaleString()} tasks (showing up to 200)`;
-
-  const sorted = [...state.filteredTasks].sort((a, b) => compareTasks(a, b, state.sort.key, state.sort.dir));
-  const slice = sorted.slice(0, 200);
-
-  renderTableInto('shared-tasks-container', 'shared-tasks-table', slice);
-  renderTableInto('tasks-table-container', 'full-tasks-table', slice);
-}
-
-function compareTasks(a, b, key, dir) {
-  const factor = dir === 'ascending' ? 1 : -1;
-  if (key === 'Output' || key === 'CreatedMs') {
-    return factor * ((a[key] || 0) - (b[key] || 0));
-  }
-  return factor * collator.compare(String(a[key] || ''), String(b[key] || ''));
-}
-
-function renderTableInto(containerId, tableId, rows) {
-  const container = document.getElementById(containerId);
-  const cols = [
+  renderTaskDetailTable('t1-tasks-container', 't1-tasks-table', rightRows.slice(0, 250), [
     { key: 'Key', label: 'Key', type: 'text' },
     { key: 'Summary', label: 'Summary', type: 'text' },
     { key: 'Status', label: 'Status', type: 'text' },
-    { key: 'Assessment', label: 'Assessment', type: 'text' },
-    { key: 'Client_Combined', label: 'Client', type: 'text' },
-    { key: 'Output', label: 'Photos', type: 'number' },
-    { key: 'CreatedMs', label: 'Created', type: 'number' },
-  ];
+    { key: 'Assessment', label: 'Assessment Point', type: 'text' },
+    { key: 'ClientTAG', label: 'Client TAG', type: 'text' },
+    { key: 'Client', label: 'Client', type: 'text' },
+    { key: 'Company', label: 'Company', type: 'text' },
+    { key: 'HDR', label: 'RE-Photo-HDR', type: 'number' },
+    { key: 'Basic', label: 'RE-Photo-basic', type: 'number' },
+    { key: 'CreatedMs', label: 'Created Date', type: 'number' },
+  ]);
+}
 
-  const wrapper = document.createElement('div');
-  wrapper.className = 'table-wrapper';
-  wrapper.tabIndex = 0;
-  wrapper.setAttribute('role', 'region');
-  wrapper.setAttribute('aria-label', 'Jira tasks table');
+/* ---------------- TAB 2: Filter Labels ---------------- */
+function renderTab2() {
+  const exploded = [];
+  for (const t of state.filteredTasks) {
+    for (const lbl of t.LabelList) exploded.push({ label: lbl, task: t });
+  }
+
+  const word = state.t2WordSearch.trim().toLowerCase();
+  const countsMap = new Map();
+  for (const row of exploded) {
+    if (word && !row.label.toLowerCase().includes(word)) continue;
+    countsMap.set(row.label, (countsMap.get(row.label) || 0) + 1);
+  }
+  const summary = [...countsMap.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const select = document.getElementById('label-select');
+  const prev = state.t2LabelFilter;
+  select.replaceChildren(
+    new Option('All Labels', 'ALL'),
+    ...summary.map((s) => new Option(`${s.name} (${s.count})`, s.name))
+  );
+  select.value = summary.some((s) => s.name === prev) ? prev : 'ALL';
+  state.t2LabelFilter = select.value;
+
+  renderSummaryTable('t2-labels-container', summary, Math.max(1, state.filteredTasks.length), state.t2LabelFilter === 'ALL' ? null : state.t2LabelFilter, (name) => {
+    state.t2LabelFilter = state.t2LabelFilter === name ? 'ALL' : name;
+    renderTab2();
+  }, 'Label Name');
+
+  const matching = exploded.filter((r) => {
+    if (word && !r.label.toLowerCase().includes(word)) return false;
+    if (state.t2LabelFilter !== 'ALL' && r.label !== state.t2LabelFilter) return false;
+    return true;
+  });
+
+  document.getElementById('t2-right-count').textContent = `${matching.length.toLocaleString()} matched rows (up to 250)`;
+  renderLabelsTaskTable('t2-tasks-container', matching.slice(0, 250));
+}
+
+/* ---------------- TAB 3: Client / Client TAG ---------------- */
+function renderTab3() {
+  const tasks = state.filteredTasks;
+  const field = state.t3GroupBy;
+  document.getElementById('t3-left-title').textContent =
+    field === 'Client_Combined' ? 'Breakdown by Client / Client TAG' : 'Breakdown by Company';
+
+  const map = new Map();
+  let unassigned = 0;
+  for (const t of tasks) {
+    const k = t[field] || 'Unassigned';
+    if (k === 'Unassigned') unassigned += 1;
+    const cur = map.get(k) || { name: k, count: 0, output: 0 };
+    cur.count += 1;
+    cur.output += t.Output;
+    map.set(k, cur);
+  }
+  const items = [...map.values()].sort((a, b) => b.count - a.count);
+
+  document.getElementById('t3-entities').textContent = items.length.toLocaleString();
+  document.getElementById('t3-top-entity').textContent = items[0] ? items[0].name : '-';
+  document.getElementById('t3-top-meta').textContent = items[0] ? `${items[0].count.toLocaleString()} tasks` : 'Highest volume';
+  document.getElementById('t3-unassigned').textContent = unassigned.toLocaleString();
+
+  renderClientSummaryTable('t3-summary-container', items, tasks.length, tasks.reduce((s, t) => s + t.Output, 0));
+
+  const rightRows = state.t3RowFilter ? tasks.filter((t) => t[field] === state.t3RowFilter) : tasks;
+  document.getElementById('t3-filter-status').textContent = state.t3RowFilter ? `Selected: ${state.t3RowFilter}` : '';
+  document.getElementById('t3-right-count').textContent = `${rightRows.length.toLocaleString()} tasks (showing up to 250)`;
+
+  renderTaskDetailTable('t3-tasks-container', 't3-tasks-table', rightRows.slice(0, 250), [
+    { key: 'Key', label: 'Key', type: 'text' },
+    { key: 'Summary', label: 'Summary', type: 'text' },
+    { key: 'Assessment', label: 'Assessment Point', type: 'text' },
+    { key: 'ClientTAG', label: 'Client TAG', type: 'text' },
+    { key: 'Client', label: 'Client', type: 'text' },
+    { key: 'Company', label: 'Company', type: 'text' },
+    { key: 'HDR', label: 'RE-Photo-HDR', type: 'number' },
+    { key: 'Basic', label: 'RE-Photo-basic', type: 'number' },
+    { key: 'Status', label: 'Status', type: 'text' },
+    { key: 'CreatedMs', label: 'Created', type: 'number' },
+  ]);
+}
+
+/* ---------------- TAB 4: Data Management ---------------- */
+function renderTab4() {
+  const total = state.allTasks.length;
+  const photos = state.allTasks.reduce((s, t) => s + t.Output, 0);
+  document.getElementById('dm-stats').innerHTML = `
+    <strong>Total Stored Tasks:</strong> ${total.toLocaleString()}<br>
+    <strong>Total Photo Output:</strong> ${photos.toLocaleString()}<br>
+    <strong>Currently Filtered View:</strong> ${state.filteredTasks.length.toLocaleString()} tasks
+  `;
+
+  const monthMap = new Map();
+  for (const t of state.allTasks) {
+    const ym = t.Created ? t.Created.slice(0, 7) : 'Unknown';
+    const cur = monthMap.get(ym) || { name: ym, count: 0, output: 0 };
+    cur.count += 1;
+    cur.output += t.Output;
+    monthMap.set(ym, cur);
+  }
+  const months = [...monthMap.values()].sort((a, b) => collator.compare(b.name, a.name));
+
+  const wrap = document.createElement('div');
+  wrap.className = 'table-wrapper';
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', 'Monthly breakdown');
+  wrap.innerHTML = `
+    <table class="m3-table">
+      <thead><tr><th>Month</th><th>Task Count</th><th>Total Photos</th><th>Share (%)</th></tr></thead>
+      <tbody>
+        ${months.map((m) => `<tr><td>${escapeHtml(m.name)}</td><td>${m.count.toLocaleString()}</td><td>${m.output.toLocaleString()}</td><td>${total ? ((m.count / total) * 100).toFixed(1) : 0}%</td></tr>`).join('')}
+      </tbody>
+    </table>
+  `;
+  document.getElementById('dm-monthly-container').replaceChildren(wrap);
+}
+
+/* ---------------- Shared Table Renderers ---------------- */
+function groupCounts(tasks, keyFn) {
+  const map = new Map();
+  for (const t of tasks) {
+    const k = keyFn(t) || 'Unknown';
+    map.set(k, (map.get(k) || 0) + 1);
+  }
+  return [...map.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+}
+
+function renderSummaryTable(containerId, items, totalCount, selectedName, onRowClick, firstColLabel = 'Status / Category') {
+  const wrap = document.createElement('div');
+  wrap.className = 'table-wrapper';
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', firstColLabel);
 
   const table = document.createElement('table');
   table.className = 'm3-table';
+  table.innerHTML = `<thead><tr><th>${firstColLabel}</th><th>Task Count</th><th>Share (%)</th></tr></thead>`;
+  const tbody = document.createElement('tbody');
+
+  for (const item of items) {
+    const tr = document.createElement('tr');
+    if (selectedName === item.name) tr.className = 'selected-row';
+    const pct = totalCount ? ((item.count / totalCount) * 100).toFixed(1) : '0.0';
+    tr.innerHTML = `<td>${escapeHtml(item.name)}</td><td>${item.count.toLocaleString()}</td><td>${pct}%</td>`;
+    tr.addEventListener('click', () => onRowClick(item.name));
+    tbody.appendChild(tr);
+  }
+
+  const tfoot = document.createElement('tfoot');
+  tfoot.innerHTML = `<tr><td>Total</td><td>${items.reduce((s, i) => s + i.count, 0).toLocaleString()}</td><td>100.0%</td></tr>`;
+  table.append(tbody, tfoot);
+  wrap.appendChild(table);
+  document.getElementById(containerId).replaceChildren(wrap);
+}
+
+function renderClientSummaryTable(containerId, items, totalTasks, totalOutput) {
+  const wrap = document.createElement('div');
+  wrap.className = 'table-wrapper';
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', 'Client or Company summary');
+
+  const table = document.createElement('table');
+  table.className = 'm3-table';
+  const col1 = state.t3GroupBy === 'Client_Combined' ? 'Client / Client TAG' : 'Company';
+  table.innerHTML = `<thead><tr><th>${col1}</th><th>Task Count</th><th>% Task Share</th><th>Total Output</th><th>% Output Share</th></tr></thead>`;
+  const tbody = document.createElement('tbody');
+
+  for (const item of items) {
+    const tr = document.createElement('tr');
+    if (state.t3RowFilter === item.name) tr.className = 'selected-row';
+    const tPct = totalTasks ? ((item.count / totalTasks) * 100).toFixed(1) : '0.0';
+    const oPct = totalOutput ? ((item.output / totalOutput) * 100).toFixed(1) : '0.0';
+    tr.innerHTML = `<td>${escapeHtml(item.name)}</td><td>${item.count.toLocaleString()}</td><td>${tPct}%</td><td>${item.output.toLocaleString()}</td><td>${oPct}%</td>`;
+    tr.addEventListener('click', () => {
+      state.t3RowFilter = state.t3RowFilter === item.name ? null : item.name;
+      renderTab3();
+    });
+    tbody.appendChild(tr);
+  }
+
+  const tfoot = document.createElement('tfoot');
+  tfoot.innerHTML = `<tr><td>Total</td><td>${totalTasks.toLocaleString()}</td><td>100.0%</td><td>${totalOutput.toLocaleString()}</td><td>100.0%</td></tr>`;
+  table.append(tbody, tfoot);
+  wrap.appendChild(table);
+  document.getElementById(containerId).replaceChildren(wrap);
+}
+
+function renderLabelsTaskTable(containerId, rows) {
+  const wrap = document.createElement('div');
+  wrap.className = 'table-wrapper';
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', 'Tasks matching label');
+
+  const table = document.createElement('table');
+  table.className = 'm3-table wide-table';
+  table.innerHTML = `<thead><tr><th>Matched Label</th><th>Key</th><th>Summary</th><th>Status</th><th>Client TAG</th><th>Client</th><th>All Row Labels</th></tr></thead>`;
+  const tbody = document.createElement('tbody');
+
+  for (const { label, task: t } of rows) {
+    const tr = document.createElement('tr');
+    tr.className = 'task-row';
+    const stClass = isDoneStatus(t.Status) ? 'done' : 'active';
+    tr.innerHTML = `
+      <td data-label="Matched Label">${escapeHtml(label)}</td>
+      <td data-label="Key"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
+      <td data-label="Summary">${escapeHtml(t.Summary)}</td>
+      <td data-label="Status"><span class="status-pill ${stClass}">${escapeHtml(t.Status)}</span></td>
+      <td data-label="Client TAG">${escapeHtml(t.ClientTAG)}</td>
+      <td data-label="Client">${escapeHtml(t.Client)}</td>
+      <td data-label="All Row Labels">${escapeHtml(t.Labels)}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  document.getElementById(containerId).replaceChildren(wrap);
+}
+
+function renderTaskDetailTable(containerId, tableId, rows, cols) {
+  const wrap = document.createElement('div');
+  wrap.className = 'table-wrapper';
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', 'Detailed assignments list');
+
+  const table = document.createElement('table');
+  table.className = 'm3-table wide-table';
   table.id = tableId;
 
   const thead = document.createElement('thead');
@@ -439,11 +515,6 @@ function renderTableInto(containerId, tableId, rows) {
     const th = document.createElement('th');
     th.scope = 'col';
     th.dataset.type = col.type;
-    th.dataset.sortKey = col.key;
-    if (state.sort.key === col.key) {
-      th.setAttribute('aria-sort', state.sort.dir);
-    }
-
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.setAttribute('commandfor', tableId);
@@ -459,20 +530,24 @@ function renderTableInto(containerId, tableId, rows) {
   for (const t of rows) {
     const tr = document.createElement('tr');
     tr.className = 'task-row';
-    const statusClass = isDoneStatus(t.Status) ? 'done' : 'active';
-    const createdDisplay = t.Created ? new Date(t.Created).toLocaleDateString() : '—';
+    const stClass = isDoneStatus(t.Status) ? 'done' : 'active';
+    const createdStr = t.Created ? t.Created.slice(0, 16).replace('T', ' ') : '—';
 
-    tr.innerHTML = `
-      <td data-label="Key" data-value="${escapeHtml(t.Key)}">
-        <a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a>
-      </td>
-      <td data-label="Summary">${escapeHtml(t.Summary)}</td>
-      <td data-label="Status"><span class="status-pill ${statusClass}">${escapeHtml(t.Status)}</span></td>
-      <td data-label="Assessment">${escapeHtml(t.Assessment)}</td>
-      <td data-label="Client">${escapeHtml(t.Client_Combined)}</td>
-      <td data-label="Photos" data-value="${t.Output}">${t.Output.toLocaleString()}</td>
-      <td data-label="Created" data-value="${t.CreatedMs}">${createdDisplay}</td>
-    `;
+    tr.innerHTML = cols.map((c) => {
+      if (c.key === 'Key') {
+        return `<td data-label="Key" data-value="${escapeHtml(t.Key)}"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>`;
+      }
+      if (c.key === 'Status') {
+        return `<td data-label="Status"><span class="status-pill ${stClass}">${escapeHtml(t.Status)}</span></td>`;
+      }
+      if (c.key === 'CreatedMs') {
+        return `<td data-label="${c.label}" data-value="${t.CreatedMs}">${createdStr}</td>`;
+      }
+      if (c.type === 'number') {
+        return `<td data-label="${c.label}" data-value="${t[c.key]}">${t[c.key]}</td>`;
+      }
+      return `<td data-label="${c.label}">${escapeHtml(t[c.key])}</td>`;
+    }).join('');
 
     const detailTr = document.createElement('tr');
     detailTr.className = 'detail-row';
@@ -480,11 +555,9 @@ function renderTableInto(containerId, tableId, rows) {
     detailTr.innerHTML = `
       <td colspan="${cols.length}">
         <div class="detail-grid">
-          <div class="detail-kv"><strong>Company</strong><span>${escapeHtml(t.Company)}</span></div>
-          <div class="detail-kv"><strong>Client TAG</strong><span>${escapeHtml(t.ClientTAG)}</span></div>
-          <div class="detail-kv"><strong>HDR / Basic</strong><span>${t.HDR} HDR · ${t.Basic} Basic</span></div>
           <div class="detail-kv"><strong>Labels</strong><span>${escapeHtml(t.Labels)}</span></div>
-          <div class="detail-kv"><strong>Deadline</strong><span>${t.Deadline ? escapeHtml(t.Deadline) : '—'}</span></div>
+          <div class="detail-kv"><strong>Total Photos</strong><span>${t.Output} (${t.HDR} HDR + ${t.Basic} Basic)</span></div>
+          <div class="detail-kv"><strong>Deadline, Post-production</strong><span>${t.Deadline ? escapeHtml(t.Deadline) : '—'}</span></div>
         </div>
       </td>
     `;
@@ -507,66 +580,47 @@ function renderTableInto(containerId, tableId, rows) {
 
   const handleSort = (button) => {
     const th = button.closest('th');
-    const key = th.dataset.sortKey;
     const nextDir = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
-    state.sort = { key, dir: nextDir };
-
-    for (const header of table.tHead.rows[0].cells) header.removeAttribute('aria-sort');
+    for (const h of table.tHead.rows[0].cells) h.removeAttribute('aria-sort');
     th.setAttribute('aria-sort', nextDir);
 
     const pairs = [];
     const bodyRows = [...tbody.rows];
-    for (let i = 0; i < bodyRows.length; i += 2) {
-      pairs.push([bodyRows[i], bodyRows[i + 1]]);
-    }
+    for (let i = 0; i < bodyRows.length; i += 2) pairs.push([bodyRows[i], bodyRows[i + 1]]);
 
-    const colIdx = th.cellIndex;
+    const idx = th.cellIndex;
     const type = th.dataset.type;
     const factor = nextDir === 'ascending' ? 1 : -1;
-    const val = (row) => row.cells[colIdx].dataset.value ?? row.cells[colIdx].textContent.trim();
+    const val = (row) => row.cells[idx].dataset.value ?? row.cells[idx].textContent.trim();
 
-    pairs.sort((a, b) =>
-      factor * (type === 'number' ? Number(val(a[0])) - Number(val(b[0])) : collator.compare(val(a[0]), val(b[0])))
-    );
+    pairs.sort((a, b) => factor * (type === 'number' ? Number(val(a[0])) - Number(val(b[0])) : collator.compare(val(a[0]), val(b[0]))));
 
-    const move = typeof tbody.moveBefore === 'function'
-      ? (node) => tbody.moveBefore(node, null)
-      : (node) => tbody.appendChild(node);
-
-    for (const [mainRow, detRow] of pairs) {
-      move(mainRow);
-      if (detRow) move(detRow);
-    }
-
+    const move = typeof tbody.moveBefore === 'function' ? (n) => tbody.moveBefore(n, null) : (n) => tbody.appendChild(n);
+    for (const [m, d] of pairs) { move(m); if (d) move(d); }
     document.getElementById('sr-status').textContent = `Sorted by ${button.textContent.trim()}, ${nextDir}`;
   };
 
-  table.addEventListener('command', (event) => {
-    if (event.command === '--sort') handleSort(event.source);
-  });
-
+  table.addEventListener('command', (e) => { if (e.command === '--sort') handleSort(e.source); });
   if (!('commandForElement' in HTMLButtonElement.prototype)) {
-    for (const button of table.tHead.querySelectorAll('button[command="--sort"]')) {
-      button.addEventListener('click', () => handleSort(button));
+    for (const b of table.tHead.querySelectorAll('button[command="--sort"]')) {
+      b.addEventListener('click', () => handleSort(b));
     }
   }
 
-  wrapper.appendChild(table);
-  container.replaceChildren(wrapper);
+  wrap.appendChild(table);
+  document.getElementById(containerId).replaceChildren(wrap);
 }
 
+/* ---------------- Controls & Wiring ---------------- */
 function setupTabs() {
   const tabs = [...document.querySelectorAll('[role="tab"]')];
   const panels = [...document.querySelectorAll('[role="tabpanel"]')];
 
   const selectTab = (selected) => {
-    for (const tab of tabs) {
-      const isSelected = tab === selected;
-      tab.setAttribute('aria-selected', String(isSelected));
-    }
+    state.activeTabId = selected.id;
+    for (const tab of tabs) tab.setAttribute('aria-selected', String(tab === selected));
     for (const panel of panels) {
-      const match = panel.getAttribute('aria-labelledby') === selected.id;
-      if (match) {
+      if (panel.getAttribute('aria-labelledby') === selected.id) {
         panel.hidden = false;
         panel.tabIndex = 0;
       } else {
@@ -574,113 +628,125 @@ function setupTabs() {
         panel.removeAttribute('tabindex');
       }
     }
-    document.getElementById('shared-tasks-section').hidden = selected.id === 'tab-tasks';
   };
 
   for (const tab of tabs) {
     tab.addEventListener('click', () => selectTab(tab));
     tab.addEventListener('keydown', (e) => {
       const idx = tabs.indexOf(tab);
-      if (e.key === 'ArrowRight') {
-        const next = tabs[(idx + 1) % tabs.length];
-        next.focus();
-        selectTab(next);
-      } else if (e.key === 'ArrowLeft') {
-        const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
-        prev.focus();
-        selectTab(prev);
-      }
+      if (e.key === 'ArrowRight') { const n = tabs[(idx + 1) % tabs.length]; n.focus(); selectTab(n); }
+      else if (e.key === 'ArrowLeft') { const p = tabs[(idx - 1 + tabs.length) % tabs.length]; p.focus(); selectTab(p); }
     });
   }
-
   for (const panel of panels) {
     panel.addEventListener('beforematch', () => {
-      const tab = document.getElementById(panel.getAttribute('aria-labelledby'));
-      if (tab) selectTab(tab);
+      const t = document.getElementById(panel.getAttribute('aria-labelledby'));
+      if (t) selectTab(t);
     });
   }
 }
 
-function setupFilters() {
-  const rangeBtns = document.querySelectorAll('[data-range]');
+function setupGlobalFilters() {
+  const dateMode = document.getElementById('date-mode');
   const customDates = document.getElementById('custom-dates');
+  dateMode.addEventListener('change', () => {
+    state.dateMode = dateMode.value;
+    customDates.hidden = state.dateMode !== 'custom';
+    applyGlobalFilters();
+  });
 
-  for (const btn of rangeBtns) {
-    btn.addEventListener('click', () => {
-      for (const b of rangeBtns) b.setAttribute('aria-pressed', String(b === btn));
-      state.dateRange = btn.dataset.range;
-      customDates.hidden = state.dateRange !== 'custom';
-      applyFiltersAndRender();
-    });
-  }
-
-  document.getElementById('date-start').addEventListener('change', applyFiltersAndRender);
-  document.getElementById('date-end').addEventListener('change', applyFiltersAndRender);
+  document.getElementById('date-start').addEventListener('change', applyGlobalFilters);
+  document.getElementById('date-end').addEventListener('change', applyGlobalFilters);
+  document.getElementById('assessment-filter').addEventListener('change', (e) => {
+    state.assessmentFilter = e.target.value;
+    applyGlobalFilters();
+  });
   document.getElementById('search-field').addEventListener('change', (e) => {
     state.searchField = e.target.value;
-    applyFiltersAndRender();
+    applyGlobalFilters();
   });
-  document.getElementById('search-input').addEventListener('input', (e) => {
-    state.searchQuery = e.target.value;
-    applyFiltersAndRender();
-  });
-
+  const searchInput = document.getElementById('search-input');
+  searchInput.addEventListener('input', () => { state.searchQuery = searchInput.value; applyGlobalFilters(); });
+  document.getElementById('btn-search-go').addEventListener('click', applyGlobalFilters);
   document.getElementById('btn-clear-filters').addEventListener('click', () => {
+    state.dateMode = 'all';
+    state.assessmentFilter = 'ALL';
     state.searchQuery = '';
-    state.dateRange = 'all';
-    state.drilldown = null;
-    document.getElementById('search-input').value = '';
-    for (const b of rangeBtns) b.setAttribute('aria-pressed', String(b.dataset.range === 'all'));
+    dateMode.value = 'all';
     customDates.hidden = true;
-    applyFiltersAndRender();
+    document.getElementById('assessment-filter').value = 'ALL';
+    searchInput.value = '';
+    applyGlobalFilters();
   });
+}
 
-  document.getElementById('btn-reset-drilldown').addEventListener('click', () => {
-    state.drilldown = null;
-    applyFiltersAndRender();
-  });
-
-  for (const kpiBtn of document.querySelectorAll('button.m3-kpi-card')) {
-    kpiBtn.addEventListener('click', () => {
-      const val = kpiBtn.dataset.kpi;
-      if (val === 'all') {
-        state.drilldown = null;
-        applyFiltersAndRender();
-      } else {
-        toggleDrilldown('kpi', val);
-      }
-    });
-  }
-
-  const groupBtns = document.querySelectorAll('[data-groupby]');
-  for (const btn of groupBtns) {
+function setupTabControls() {
+  for (const btn of document.querySelectorAll('[data-t1-kpi]')) {
     btn.addEventListener('click', () => {
-      for (const b of groupBtns) b.setAttribute('aria-pressed', String(b === btn));
-      state.groupBy = btn.dataset.groupby;
-      renderClientCompany();
+      const val = btn.dataset.t1Kpi;
+      if (val === 'all') { state.t1CardFilter = null; state.t1RowFilter = null; }
+      else if (val === 'statuses') { state.t1GroupBy = 'Status'; updatePressed('[data-t1-group]', 'Status', 't1Group'); }
+      else { state.t1CardFilter = state.t1CardFilter === val ? null : val; state.t1RowFilter = null; }
+      renderTab1();
     });
   }
+  for (const btn of document.querySelectorAll('[data-t1-group]')) {
+    btn.addEventListener('click', () => {
+      state.t1GroupBy = btn.dataset.t1Group;
+      state.t1RowFilter = null;
+      updatePressed('[data-t1-group]', state.t1GroupBy, 't1Group');
+      renderTab1();
+    });
+  }
+  document.getElementById('label-word-search').addEventListener('input', (e) => {
+    state.t2WordSearch = e.target.value;
+    renderTab2();
+  });
+  document.getElementById('label-select').addEventListener('change', (e) => {
+    state.t2LabelFilter = e.target.value;
+    renderTab2();
+  });
+  for (const btn of document.querySelectorAll('[data-t3-group]')) {
+    btn.addEventListener('click', () => {
+      state.t3GroupBy = btn.dataset.t3Group;
+      state.t3RowFilter = null;
+      updatePressed('[data-t3-group]', state.t3GroupBy, 't3Group');
+      renderTab3();
+    });
+  }
+}
+
+function updatePressed(selector, activeVal, datasetKey) {
+  for (const b of document.querySelectorAll(selector)) {
+    b.setAttribute('aria-pressed', String(b.dataset[datasetKey] === activeVal));
+  }
+}
+
+function setupFetchDialog() {
+  const dialog = document.getElementById('fetch-dialog');
+  const startInput = document.getElementById('fetch-start');
+  const endInput = document.getElementById('fetch-end');
+  const set30d = () => {
+    const now = new Date();
+    const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    startInput.value = toLocalInputString(past, true);
+    endInput.value = toLocalInputString(now, false);
+  };
+  set30d();
+  document.getElementById('btn-fetch-30d').addEventListener('click', set30d);
+  wireDialogPolyfills(dialog, document.getElementById('btn-open-fetch'));
+  dialog.addEventListener('close', async () => {
+    const v = dialog.returnValue;
+    dialog.returnValue = '';
+    if (v === 'fetch' && startInput.value && endInput.value) {
+      await fetchFromAppsScript('sync', startInput.value.replace('T', ' '), endInput.value.replace('T', ' '));
+    }
+  });
 }
 
 function setupSettingsDialog() {
   const dialog = document.getElementById('settings-dialog');
-  const openBtn = document.getElementById('btn-settings');
-
-  if (!('commandForElement' in HTMLButtonElement.prototype)) {
-    openBtn.addEventListener('click', () => dialog.showModal());
-    dialog.querySelector('[command="close"]')?.addEventListener('click', () => dialog.close());
-  }
-
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    const outside = (e) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    let pressedOutside = false;
-    dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
-    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
-  }
-
+  wireDialogPolyfills(dialog, document.getElementById('btn-settings'));
   for (const btn of document.querySelectorAll('.theme-btn')) {
     btn.addEventListener('click', () => {
       const theme = btn.dataset.theme;
@@ -692,17 +758,11 @@ function setupSettingsDialog() {
       updateThemeButtons(theme);
     });
   }
-
-  document.getElementById('btn-load-demo').addEventListener('click', () => {
-    loadDemoData();
-    dialog.close();
-    showToast('Loaded demo dataset.');
-  });
-
+  document.getElementById('btn-load-demo').addEventListener('click', () => { loadDemoData(); dialog.close(); });
   dialog.addEventListener('close', async () => {
-    const val = dialog.returnValue;
+    const v = dialog.returnValue;
     dialog.returnValue = '';
-    if (val === 'save') {
+    if (v === 'save') {
       state.webappUrl = document.getElementById('input-webapp-url').value.trim();
       state.appPin = document.getElementById('input-app-pin').value.trim();
       try {
@@ -714,80 +774,54 @@ function setupSettingsDialog() {
   });
 }
 
-function updateThemeButtons(activeTheme) {
-  for (const btn of document.querySelectorAll('.theme-btn')) {
-    btn.setAttribute('aria-pressed', String(btn.dataset.theme === activeTheme));
-  }
-}
-
-function setupFetchDialog() {
-  const dialog = document.getElementById('fetch-dialog');
-  const openBtn = document.getElementById('btn-open-fetch');
-  const startInput = document.getElementById('fetch-start');
-  const endInput = document.getElementById('fetch-end');
-
-  const setLast30Days = () => {
-    const now = new Date();
-    const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    startInput.value = toLocalInputString(past, true);
-    endInput.value = toLocalInputString(now, false);
-  };
-  setLast30Days();
-
-  document.getElementById('btn-fetch-30d').addEventListener('click', setLast30Days);
-
+function wireDialogPolyfills(dialog, openBtn) {
   if (!('commandForElement' in HTMLButtonElement.prototype)) {
-    openBtn.addEventListener('click', () => dialog.showModal());
+    openBtn?.addEventListener('click', () => dialog.showModal());
     dialog.querySelector('[command="close"]')?.addEventListener('click', () => dialog.close());
   }
-
   if (!('closedBy' in HTMLDialogElement.prototype)) {
     const outside = (e) => {
       const r = dialog.getBoundingClientRect();
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
-    let pressedOutside = false;
-    dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
-    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dialog.close(); });
+    let pressed = false;
+    dialog.addEventListener('pointerdown', (e) => { pressed = outside(e); });
+    dialog.addEventListener('pointerup', (e) => { if (pressed && outside(e)) dialog.close(); });
   }
-
-  dialog.addEventListener('close', async () => {
-    const val = dialog.returnValue;
-    dialog.returnValue = '';
-    if (val === 'fetch') {
-      const s = startInput.value.replace('T', ' ');
-      const e = endInput.value.replace('T', ' ');
-      if (s && e) {
-        await fetchFromAppsScript('sync', s, e);
-      }
-    }
-  });
 }
 
-function toLocalInputString(date, isStart) {
-  const pad = (n) => String(n).padStart(2, '0');
-  const y = date.getFullYear();
-  const m = pad(date.getMonth() + 1);
-  const d = pad(date.getDate());
-  return `${y}-${m}-${d}T${isStart ? '00:00' : '23:59'}`;
+function updateThemeButtons(activeTheme) {
+  for (const b of document.querySelectorAll('.theme-btn')) {
+    b.setAttribute('aria-pressed', String(b.dataset.theme === activeTheme));
+  }
 }
 
 function setupActions() {
   document.getElementById('btn-refresh').addEventListener('click', () => fetchFromAppsScript('read'));
+  document.getElementById('btn-dm-reload').addEventListener('click', () => fetchFromAppsScript('read'));
+  document.getElementById('btn-dm-fetch-30d').addEventListener('click', () => fetchFromAppsScript('sync'));
   document.getElementById('btn-export').addEventListener('click', exportCsv);
+  document.getElementById('btn-copy').addEventListener('click', copyActiveTable);
+}
+
+async function copyActiveTable() {
+  const panel = document.querySelector('[role="tabpanel"]:not([hidden])');
+  const table = panel?.querySelector('table.wide-table') || panel?.querySelector('table');
+  if (!table) return showToast('No table to copy.');
+  const lines = [...table.rows].filter((r) => !r.hidden).map((r) => [...r.cells].map((c) => c.textContent.trim()).join('\t'));
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'));
+    showToast('Copied table to clipboard!');
+  } catch {
+    showToast('Clipboard permission blocked.');
+  }
 }
 
 function exportCsv() {
-  if (!state.filteredTasks.length) {
-    showToast('No tasks to export.');
-    return;
-  }
+  if (!state.filteredTasks.length) return showToast('No tasks to export.');
   const cols = ['Key', 'Summary', 'Status', 'Assessment', 'ClientTAG', 'Client', 'Company', 'HDR', 'Basic', 'Labels', 'Created', 'Deadline'];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines = [cols.join(',')];
-  for (const t of state.filteredTasks) {
-    lines.push(cols.map((c) => esc(t[c])).join(','));
-  }
+  const lines = [cols.join(','), ...state.filteredTasks.map((t) => cols.map((c) => esc(t[c])).join(','))];
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -802,12 +836,13 @@ function formatDateForJql(date, isStart) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${isStart ? '00:00' : '23:59'}`;
 }
 
+function toLocalInputString(date, isStart) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${isStart ? '00:00' : '23:59'}`;
+}
+
 function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 let toastTimer = null;
@@ -816,7 +851,5 @@ function showToast(msg) {
   el.textContent = msg;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    el.hidden = true;
-  }, 3500);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
 }
