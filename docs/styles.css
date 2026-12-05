@@ -309,8 +309,14 @@ body {
   border-color: color-mix(in oklab, var(--md-primary) 45%, var(--md-outline-variant));
 }
 
-/* Global Filter Control Bar */
+/* Global Filter Control Bar (2 rows) */
 .filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.filter-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
