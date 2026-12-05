@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark">
   <script>
     try {
       const saved = localStorage.getItem('ai22-color-scheme');
-      if (saved === 'light' || saved === 'dark') {
+      if (saved === 'light' || saved === 'dark' || saved === 'light dark') {
         document.querySelector('meta[name="color-scheme"]').content = saved;
       }
     } catch (_) {}
@@ -45,11 +45,13 @@
         </svg>
         <span>Reload Sheet</span>
       </button>
-      <button type="button" class="m3-btn m3-btn-filled" id="btn-open-fetch" command="show-modal" commandfor="fetch-dialog">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 0 0 4.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 0 1-15.357-2m15.357 2H15" />
-        </svg>
-        <span>Fetch Jira Data</span>
+      <button type="button" class="m3-btn m3-btn-ember skew-btn" id="btn-open-fetch" command="show-modal" commandfor="fetch-dialog">
+        <span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 0 0 4.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 0 1-15.357-2m15.357 2H15" />
+          </svg>
+          Fetch Jira Data
+        </span>
       </button>
       <button type="button" class="m3-btn m3-btn-outlined" id="btn-copy">
         <span>Copy Table</span>
