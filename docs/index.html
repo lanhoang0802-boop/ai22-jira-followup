@@ -12,11 +12,11 @@
       }
     } catch (_) {}
   </script>
-  <title>Jira Main Task Deviation Follow-Up Analyzer</title>
+  <title>Jira Deviation Follow-Up Analyzer</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261206-1">
+  <link rel="stylesheet" href="styles.css?v=20261206-2">
 </head>
 <body>
   <!-- 1. Global Header Bar -->
@@ -29,12 +29,19 @@
         </svg>
       </div>
       <div>
-        <h1 class="app-title">Jira Main Task Deviation Follow-Up Analyzer</h1>
+        <h1 class="app-title" id="app-title">Jira Main Task Deviation Follow-Up Analyzer</h1>
         <p class="app-subtitle" id="connection-status">
           <span class="status-dot" aria-hidden="true"></span>
           <span id="connection-label">Connecting to Google Sheet...</span>
         </p>
       </div>
+    </div>
+
+    <div class="mode-switcher" role="group" aria-label="Workspace mode">
+      <button type="button" class="mode-btn" id="mode-main-btn" data-mode="main" aria-pressed="true">Main Tasks</button>
+      <button type="button" class="mode-btn" id="mode-sub-btn" data-mode="sub" aria-pressed="false">
+        Sub-Tasks <span class="mode-badge" id="mode-sub-count">0</span>
+      </button>
     </div>
 
     <div class="top-bar-actions">
@@ -97,6 +104,23 @@
       </div>
 
       <div class="filter-row">
+        <div class="filter-item" id="team-filter-wrap" hidden>
+          <label for="team-filter">Team:</label>
+          <select id="team-filter" class="m3-select">
+            <option value="ALL">All 9 Teams</option>
+            <option value="Earth">Earth</option>
+            <option value="Fire">Fire</option>
+            <option value="Metal">Metal</option>
+            <option value="Water">Water</option>
+            <option value="Wood">Wood</option>
+            <option value="Wind">Wind</option>
+            <option value="Light">Light</option>
+            <option value="Sky">Sky</option>
+            <option value="Stone">Stone</option>
+            <option value="Other / Non-Team">Other / Non-Team</option>
+          </select>
+        </div>
+
         <div class="filter-item">
           <label for="assessment-filter">Assessment Point:</label>
           <select id="assessment-filter" class="m3-select">
@@ -109,9 +133,13 @@
           <select id="search-field" class="m3-select">
             <option value="all">All Fields</option>
             <option value="Key">Key</option>
+            <option value="ParentKey">Parent Key</option>
             <option value="Summary">Summary</option>
             <option value="Status">Status</option>
             <option value="Assessment">Assessment Point</option>
+            <option value="Team">Team</option>
+            <option value="Operator">Responsible Operator</option>
+            <option value="QC">Quality Controller</option>
             <option value="ClientTAG">Client TAG</option>
             <option value="Client">Client</option>
             <option value="Company">Company</option>
@@ -133,8 +161,8 @@
       </div>
     </section>
 
-    <!-- 3. Main Tab Widget (matches 5-tab structure) -->
-    <section class="m3-tabs-shell">
+    <!-- 3. Main Task Tab Widget -->
+    <section class="m3-tabs-shell" id="main-workspace">
       <div class="m3-tablist" role="tablist" aria-label="Analyzer tabs">
         <button type="button" role="tab" id="tab-status" aria-selected="true">Tab 1: Status Analysis</button>
         <button type="button" role="tab" id="tab-labels" aria-selected="false">Tab 2: Filter Labels</button>
@@ -314,6 +342,215 @@
         </div>
       </div>
     </section>
+
+    <!-- 4. Sub-Task Tab Widget (5-Tab Layout) -->
+    <section class="m3-tabs-shell" id="sub-workspace" hidden>
+      <div class="m3-tablist" role="tablist" aria-label="Sub-task analyzer tabs">
+        <button type="button" role="tab" id="sub-tab-teams" aria-selected="true">Tab 1: Team Overview</button>
+        <button type="button" role="tab" id="sub-tab-operators" aria-selected="false">Tab 2: Responsible Operators</button>
+        <button type="button" role="tab" id="sub-tab-qc" aria-selected="false">Tab 3: Quality Controllers</button>
+        <button type="button" role="tab" id="sub-tab-op-labels" aria-selected="false">Tab 4: Operator Label Breakdown</button>
+        <button type="button" role="tab" id="sub-tab-qc-labels" aria-selected="false">Tab 5: QS / QC Label Breakdown</button>
+      </div>
+
+      <!-- SUB TAB 1: Team Overview (9 Teams) -->
+      <div role="tabpanel" id="sub-panel-teams" aria-labelledby="sub-tab-teams" tabindex="0">
+        <div class="panel-surface">
+          <div class="kpi-grid kpi-grid-4">
+            <button type="button" class="m3-kpi-card kpi-blue" data-sub-t1-kpi="all">
+              <span class="kpi-label">Total Sub-Tasks</span>
+              <span class="kpi-value" id="sub-t1-total">0</span>
+              <span class="kpi-meta">Click to show all</span>
+            </button>
+            <button type="button" class="m3-kpi-card kpi-red" data-sub-t1-kpi="deviations">
+              <span class="kpi-label">Sub-Task Deviations</span>
+              <span class="kpi-value" id="sub-t1-deviations">0</span>
+              <span class="kpi-meta" id="sub-t1-rate-meta">0.0% deviation rate · Click to filter</span>
+            </button>
+            <div class="m3-kpi-card kpi-amber kpi-static">
+              <span class="kpi-label">Top Deviation Team</span>
+              <span class="kpi-value kpi-value-sm" id="sub-t1-top-team">-</span>
+              <span class="kpi-meta" id="sub-t1-top-team-meta">Highest deviation count</span>
+            </div>
+            <div class="m3-kpi-card kpi-green kpi-static">
+              <span class="kpi-label">Top Deviation Label</span>
+              <span class="kpi-value kpi-value-sm" id="sub-t1-top-label">-</span>
+              <span class="kpi-meta" id="sub-t1-top-label-meta">Most frequent on deviations</span>
+            </div>
+          </div>
+
+          <div class="sub-toolbar">
+            <span class="active-hint" id="sub-t1-filter-status"></span>
+          </div>
+
+          <div class="splitter-grid splitter-34-66">
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>9 Teams Deviation Summary</h2>
+                <span class="card-hint">Click row to filter</span>
+              </div>
+              <div id="sub-t1-teams-container"></div>
+            </div>
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Detailed Sub-Tasks List</h2>
+                <span class="card-hint" id="sub-t1-right-count">0 sub-tasks · Click Key for Jira · Click row to expand</span>
+              </div>
+              <div id="sub-t1-tasks-container"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB TAB 2: Responsible Operators -->
+      <div role="tabpanel" id="sub-panel-operators" aria-labelledby="sub-tab-operators" hidden="until-found">
+        <div class="panel-surface">
+          <div class="sub-toolbar">
+            <div class="radio-row">
+              <span class="sub-label">Role Filter:</span>
+              <div class="segmented-control" role="group" aria-label="Operator role filter">
+                <button type="button" class="seg-btn" data-sub-op-role="ALL" aria-pressed="true">All</button>
+                <button type="button" class="seg-btn" data-sub-op-role="TL" aria-pressed="false">Team Leader (TL)</button>
+                <button type="button" class="seg-btn" data-sub-op-role="QS" aria-pressed="false">QS</button>
+                <button type="button" class="seg-btn" data-sub-op-role="OP" aria-pressed="false">Operators</button>
+              </div>
+            </div>
+            <span class="active-hint" id="sub-t2-filter-status"></span>
+          </div>
+
+          <div class="splitter-grid splitter-40-60">
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Responsible Operator Deviation Rate</h2>
+                <span class="card-hint">Click row to filter</span>
+              </div>
+              <div id="sub-t2-ops-container"></div>
+            </div>
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Operator Sub-Task Details</h2>
+                <span class="card-hint" id="sub-t2-right-count">0 sub-tasks</span>
+              </div>
+              <div id="sub-t2-tasks-container"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB TAB 3: Quality Controllers -->
+      <div role="tabpanel" id="sub-panel-qc" aria-labelledby="sub-tab-qc" hidden="until-found">
+        <div class="panel-surface">
+          <div class="sub-toolbar">
+            <div class="radio-row">
+              <span class="sub-label">Role Filter:</span>
+              <div class="segmented-control" role="group" aria-label="QC role filter">
+                <button type="button" class="seg-btn" data-sub-qc-role="ALL" aria-pressed="true">All</button>
+                <button type="button" class="seg-btn" data-sub-qc-role="TL" aria-pressed="false">Team Leader (TL)</button>
+                <button type="button" class="seg-btn" data-sub-qc-role="QS" aria-pressed="false">QS</button>
+              </div>
+            </div>
+            <span class="active-hint" id="sub-t3-filter-status"></span>
+          </div>
+
+          <div class="splitter-grid splitter-40-60">
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Quality Controller Deviation Rate</h2>
+                <span class="card-hint">Click row to filter</span>
+              </div>
+              <div id="sub-t3-qc-container"></div>
+            </div>
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>QC Checked Sub-Task Details</h2>
+                <span class="card-hint" id="sub-t3-right-count">0 sub-tasks</span>
+              </div>
+              <div id="sub-t3-tasks-container"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB TAB 4: Operator Label Breakdown -->
+      <div role="tabpanel" id="sub-panel-op-labels" aria-labelledby="sub-tab-op-labels" hidden="until-found">
+        <div class="panel-surface">
+          <div class="info-banner">
+            <strong>Operator Label Breakdown:</strong> Explodes labels per Responsible Operator to show which labels drive their deviations. Click any row to inspect matching sub-tasks.
+          </div>
+
+          <div class="sub-toolbar">
+            <div class="filter-item">
+              <label for="sub-t4-op-select">Responsible Operator:</label>
+              <select id="sub-t4-op-select" class="m3-select">
+                <option value="ALL">All Operators</option>
+              </select>
+            </div>
+            <div class="filter-item">
+              <label for="sub-t4-label-search">Search Label:</label>
+              <input type="search" id="sub-t4-label-search" class="m3-input-sm" placeholder="e.g. HDR, LostDetail...">
+            </div>
+            <span class="active-hint" id="sub-t4-filter-status"></span>
+          </div>
+
+          <div class="splitter-grid splitter-40-60">
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Operator × Label Breakdown</h2>
+                <span class="card-hint">Click row to filter</span>
+              </div>
+              <div id="sub-t4-summary-container"></div>
+            </div>
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Matching Sub-Tasks</h2>
+                <span class="card-hint" id="sub-t4-right-count">0 sub-tasks</span>
+              </div>
+              <div id="sub-t4-tasks-container"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB TAB 5: QS / QC Label Breakdown -->
+      <div role="tabpanel" id="sub-panel-qc-labels" aria-labelledby="sub-tab-qc-labels" hidden="until-found">
+        <div class="panel-surface">
+          <div class="info-banner">
+            <strong>QS / QC Label Breakdown:</strong> Explodes labels per Quality Controller to show which labels appear most on deviations they checked. Click any row to inspect matching sub-tasks.
+          </div>
+
+          <div class="sub-toolbar">
+            <div class="filter-item">
+              <label for="sub-t5-qc-select">Quality Controller:</label>
+              <select id="sub-t5-qc-select" class="m3-select">
+                <option value="ALL">All Quality Controllers</option>
+              </select>
+            </div>
+            <div class="filter-item">
+              <label for="sub-t5-label-search">Search Label:</label>
+              <input type="search" id="sub-t5-label-search" class="m3-input-sm" placeholder="e.g. HDR, LostDetail...">
+            </div>
+            <span class="active-hint" id="sub-t5-filter-status"></span>
+          </div>
+
+          <div class="splitter-grid splitter-40-60">
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>QS / QC × Label Breakdown</h2>
+                <span class="card-hint">Click row to filter</span>
+              </div>
+              <div id="sub-t5-summary-container"></div>
+            </div>
+            <div class="m3-card pane-card">
+              <div class="card-header">
+                <h2>Matching Sub-Tasks</h2>
+                <span class="card-hint" id="sub-t5-right-count">0 sub-tasks</span>
+              </div>
+              <div id="sub-t5-tasks-container"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="sr-status" role="status" class="visually-hidden"></div>
@@ -405,6 +642,6 @@
 
   <div id="toast" class="m3-snackbar" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js?v=20261206-1"></script>
+  <script src="app.js?v=20261206-2"></script>
 </body>
 </html>
