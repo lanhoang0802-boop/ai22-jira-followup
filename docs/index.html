@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261206-2">
+  <link rel="stylesheet" href="styles.css?v=20261206-3">
 </head>
 <body>
   <!-- 1. Global Header Bar -->
@@ -76,6 +76,21 @@
   </header>
 
   <main class="m3-container">
+    <!-- Persistent Sync / Fetch Progress Banner -->
+    <section id="sync-progress-banner" class="m3-surface-card sync-progress-banner" aria-live="polite" hidden>
+      <div class="sync-progress-top">
+        <div class="sync-progress-label-row">
+          <span class="sync-spinner" id="sync-spinner" aria-hidden="true"></span>
+          <strong id="sync-progress-title">Syncing Jira Data...</strong>
+          <span id="sync-progress-detail" class="sync-progress-detail">Connecting to Google Apps Script</span>
+        </div>
+        <span id="sync-progress-timer" class="sync-progress-timer">00:00</span>
+      </div>
+      <div class="sync-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="sync-progress-track">
+        <div class="sync-progress-fill" id="sync-progress-fill"></div>
+      </div>
+    </section>
+
     <!-- 2. Global Filter Control Bar (2 rows matching main_window.py + user layout) -->
     <section class="m3-surface-card filter-bar" aria-label="Global filters">
       <div class="filter-row">
@@ -642,6 +657,6 @@
 
   <div id="toast" class="m3-snackbar" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js?v=20261206-2"></script>
+  <script src="app.js?v=20261206-3"></script>
 </body>
 </html>
