@@ -9,9 +9,9 @@ const DEMO_TASKS = [
 ];
 
 const DEMO_SUB_TASKS = [
-  { Key: 'IN-523351', 'Parent Key': 'URC-32460', Summary: 'Photo HDR + Window pull', Status: 'Done', 'Assessment point': 'Deviation Production and QC, I', Team: 'Sky', 'Responsible Operator': 'Sky- Nguyen Chi Thong (Athur) JO', 'Quality Controller': 'Sky- Tran Thien Loc (Leo) TL QS', Assignee: 'Sky- Nguyen Chi Thong (Athur)', 'Client TAG': 'Krogsveen', Client: 'Krogsveen Vest', Labels: 'HDR, LostDetail', Created: '2026-08-22T09:15:00+0200' },
-  { Key: 'IN-523347', 'Parent Key': 'URC-32459', Summary: 'Virtual staging living room', Status: 'Quality Control 2', 'Assessment point': 'Approved', Team: 'Earth', 'Responsible Operator': 'E- Minh Duc (Finn) TL', 'Quality Controller': 'E- Khong Tu QS', Assignee: 'E- Khong Tu QS', 'Client TAG': 'Megler1', Client: 'Megler1 Oslo', Labels: 'VS, Standard', Created: '2026-08-22T08:40:00+0200' },
-  { Key: 'IN-523348', 'Parent Key': 'URC-32458', Summary: 'Twilight exterior retouch', Status: 'Done', 'Assessment point': 'Correction A', Team: 'Stone', 'Responsible Operator': 'STT- Minh Hieu', 'Quality Controller': 'STT- Anh Tu (Ryan) TL QS', Assignee: 'STT- Minh Hieu', 'Client TAG': 'PrivatMegleren', Client: 'PrivatMegleren Drammen', Labels: 'Twilight, ColorCast', Created: '2026-08-21T14:20:00+0200' },
+  { Key: 'IN-523351', 'Parent Key': 'URC-32460', Summary: 'Photo HDR + Window pull', Status: 'Done', 'Assessment point': 'Deviation Production and QC, I', Team: 'Sky', 'Responsible Operator': 'Sky- Nguyen Chi Thong (Athur) JO', 'Quality Controller': 'Sky- Tran Thien Loc (Leo) TL QS', Assignee: 'Sky- Nguyen Chi Thong (Athur)', 'Client TAG': 'Krogsveen', Client: 'Krogsveen Vest', Labels: 'HDR, LostDetail', Created: '2026-08-22T09:15:00+0200', CPP: -1 },
+  { Key: 'IN-523347', 'Parent Key': 'URC-32459', Summary: 'Virtual staging living room', Status: 'Quality Control 2', 'Assessment point': 'Approved', Team: 'Earth', 'Responsible Operator': 'E- Minh Duc (Finn) TL', 'Quality Controller': 'E- Khong Tu QS', Assignee: 'E- Khong Tu QS', 'Client TAG': 'Megler1', Client: 'Megler1 Oslo', Labels: 'VS, Standard', Created: '2026-08-22T08:40:00+0200', CPP: 0 },
+  { Key: 'IN-523348', 'Parent Key': 'URC-32458', Summary: 'Twilight exterior retouch', Status: 'Done', 'Assessment point': 'Correction A', Team: 'Stone', 'Responsible Operator': 'STT- Minh Hieu', 'Quality Controller': 'STT- Anh Tu (Ryan) TL QS', Assignee: 'STT- Minh Hieu', 'Client TAG': 'PrivatMegleren', Client: 'PrivatMegleren Drammen', Labels: 'Twilight, ColorCast', Created: '2026-08-21T14:20:00+0200', CPP: -2 },
 ];
 
 const TEAM_ORDER = ['Earth', 'Fire', 'Metal', 'Water', 'Wood', 'Wind', 'Light', 'Sky', 'Stone', 'Other / Non-Team', 'Unassigned'];
@@ -38,8 +38,10 @@ const state = {
   subT1TeamFilter: null,
   subT2RoleFilter: 'ALL',
   subT2OpFilter: null,
+  subT2DevOnly: false,
   subT3RoleFilter: 'ALL',
   subT3QcFilter: null,
+  subT3DevOnly: false,
   subT4OpSelect: 'ALL',
   subT4LabelSearch: '',
   subT4RowFilter: null,
@@ -331,6 +333,9 @@ function normalizeSubTask(raw) {
   const assessmentRaw = String(raw['Assessment point'] || 'unassessed..').trim() || 'unassessed..';
   const assessmentList = parseAssessmentList(assessmentRaw);
 
+  const cppRaw = raw.CPP !== undefined && raw.CPP !== null && raw.CPP !== '' ? Number(raw.CPP) : null;
+  const cpp = cppRaw !== null && !Number.isNaN(cppRaw) ? cppRaw : null;
+
   return {
     Key: String(raw.Key || '').trim(),
     ParentKey: String(raw['Parent Key'] || '').trim(),
@@ -351,7 +356,12 @@ function normalizeSubTask(raw) {
     Created: String(raw.Created || ''),
     CreatedMs: createdMs,
     CreatedOslo: createdMs ? toOsloString(createdMs) : '',
+    CPP: cpp,
   };
+}
+
+function isSubDeviation(t) {
+  return t.CPP !== null && t.CPP < 0;
 }
 
 function updateConnectionBadge(text, connected) {
@@ -1214,7 +1224,7 @@ function exportCsv() {
   const rows = isSub ? state.filteredSubTasks : state.filteredTasks;
   if (!rows.length) return showToast('No tasks to export.');
   const cols = isSub
-    ? ['Key', 'ParentKey', 'Summary', 'Status', 'Assessment', 'Team', 'Operator', 'QC', 'Assignee', 'ClientTAG', 'Client', 'Labels', 'Created']
+    ? ['Key', 'ParentKey', 'LinkedMainTasks', 'Summary', 'Status', 'Assessment', 'Team', 'Operator', 'QC', 'CPP', 'Assignee', 'ClientTAG', 'Client', 'Labels', 'Created']
     : ['Key', 'Summary', 'Status', 'Assessment', 'ClientTAG', 'Client', 'Company', 'HDR', 'Basic', 'Labels', 'Created', 'Deadline'];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [cols.join(','), ...rows.map((t) => cols.map((c) => esc(t[c])).join(','))];
@@ -1318,7 +1328,7 @@ function aggregateSubByPerson(list, fieldKey) {
     }
     const entry = map.get(name);
     entry.total++;
-    const dev = isDeviation(t);
+    const dev = isSubDeviation(t);
     if (dev) entry.dev++;
     for (const lbl of t.LabelList) {
       entry.allLabels.set(lbl, (entry.allLabels.get(lbl) || 0) + 1);
@@ -1330,12 +1340,12 @@ function aggregateSubByPerson(list, fieldKey) {
 
 function renderSubTab1() {
   const list = state.filteredSubTasks;
-  const devList = list.filter(isDeviation);
+  const devList = list.filter(isSubDeviation);
   const rate = list.length ? ((devList.length / list.length) * 100).toFixed(1) : '0.0';
 
   document.getElementById('sub-t1-total').textContent = list.length.toLocaleString();
   document.getElementById('sub-t1-deviations').textContent = devList.length.toLocaleString();
-  document.getElementById('sub-t1-rate-meta').textContent = `${rate}% deviation rate · Click to filter`;
+  document.getElementById('sub-t1-rate-meta').textContent = `${rate}% deviation rate (CPP < 0) · Click to filter`;
 
   const teamMap = new Map();
   const devLabelMap = new Map();
@@ -1344,7 +1354,7 @@ function renderSubTab1() {
     if (!teamMap.has(tm)) teamMap.set(tm, { team: tm, total: 0, dev: 0, devLabels: new Map() });
     const entry = teamMap.get(tm);
     entry.total++;
-    const dev = isDeviation(t);
+    const dev = isSubDeviation(t);
     if (dev) {
       entry.dev++;
       for (const lbl of t.LabelList) {
@@ -1382,7 +1392,7 @@ function renderSubTab1() {
     return `<tr class="${selected}" data-team="${escapeHtml(r.team)}">
       <td><span class="team-pill">${escapeHtml(r.team)}</span></td>
       <td data-value="${r.total}">${r.total.toLocaleString()}</td>
-      <td data-value="${r.dev}">${r.dev.toLocaleString()}</td>
+      <td class="dev-num-cell" data-value="${r.dev}" data-dev-team="${escapeHtml(r.team)}" title="Click to filter deviations for ${escapeHtml(r.team)}"><span class="dev-click-pill ${r.dev > 0 ? 'has-dev' : ''}">${r.dev.toLocaleString()}</span></td>
       <td data-value="${pct}">${renderRatePill(r.dev, r.total)}</td>
     </tr>`;
   }).join('');
@@ -1394,10 +1404,30 @@ function renderSubTab1() {
   </table></div>`;
   attachTableSort(leftEl.querySelector('table'), false);
 
+  for (const cell of leftEl.querySelectorAll('td[data-dev-team]')) {
+    cell.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const tm = cell.dataset.devTeam;
+      const already = state.subT1TeamFilter === tm && state.subT1CardFilter === 'deviations';
+      if (already) {
+        state.subT1CardFilter = null;
+      } else {
+        state.subT1TeamFilter = tm;
+        state.subT1CardFilter = 'deviations';
+      }
+      renderSubTab1();
+    });
+  }
+
   for (const tr of leftEl.querySelectorAll('tbody tr[data-team]')) {
     tr.addEventListener('click', () => {
       const tm = tr.dataset.team;
-      state.subT1TeamFilter = state.subT1TeamFilter === tm ? null : tm;
+      if (state.subT1TeamFilter === tm && !state.subT1CardFilter) {
+        state.subT1TeamFilter = null;
+      } else {
+        state.subT1TeamFilter = tm;
+        state.subT1CardFilter = null;
+      }
       renderSubTab1();
     });
   }
@@ -1428,7 +1458,7 @@ function renderSubTab2() {
         <td data-value="${escapeHtml(r.name)}"><strong>${escapeHtml(r.name)}</strong>${getPersonRoleBadges(r.name)}</td>
         <td data-value="${escapeHtml(r.team)}"><span class="team-pill">${escapeHtml(r.team)}</span></td>
         <td data-value="${r.total}">${r.total.toLocaleString()}</td>
-        <td data-value="${r.dev}">${r.dev.toLocaleString()}</td>
+        <td class="dev-num-cell" data-value="${r.dev}" data-dev-op="${escapeHtml(r.name)}" title="Click to show only deviations for ${escapeHtml(r.name)}"><span class="dev-click-pill ${r.dev > 0 ? 'has-dev' : ''}">${r.dev.toLocaleString()}</span></td>
         <td data-value="${pct}">${renderRatePill(r.dev, r.total)}</td>
         <td class="wrap-cell">${escapeHtml(lbls)}</td>
       </tr>`;
@@ -1436,16 +1466,31 @@ function renderSubTab2() {
   </table></div>`;
   attachTableSort(leftEl.querySelector('table'), false);
 
-  for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
-    tr.addEventListener('click', () => {
-      const p = tr.dataset.person;
-      state.subT2OpFilter = state.subT2OpFilter === p ? null : p;
+  for (const cell of leftEl.querySelectorAll('td[data-dev-op]')) {
+    cell.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const p = cell.dataset.devOp;
+      const already = state.subT2OpFilter === p && state.subT2DevOnly;
+      if (already) state.subT2DevOnly = false;
+      else { state.subT2OpFilter = p; state.subT2DevOnly = true; }
       renderSubTab2();
     });
   }
 
-  const detailed = state.subT2OpFilter ? list.filter((t) => t.Operator === state.subT2OpFilter) : list;
-  document.getElementById('sub-t2-filter-status').textContent = state.subT2OpFilter ? `Operator: ${state.subT2OpFilter}` : '';
+  for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
+    tr.addEventListener('click', () => {
+      const p = tr.dataset.person;
+      if (state.subT2OpFilter === p && !state.subT2DevOnly) state.subT2OpFilter = null;
+      else { state.subT2OpFilter = p; state.subT2DevOnly = false; }
+      renderSubTab2();
+    });
+  }
+
+  let detailed = state.subT2OpFilter ? list.filter((t) => t.Operator === state.subT2OpFilter) : list;
+  if (state.subT2DevOnly) detailed = detailed.filter(isSubDeviation);
+  document.getElementById('sub-t2-filter-status').textContent = state.subT2OpFilter
+    ? `Operator: ${state.subT2OpFilter}${state.subT2DevOnly ? ' · Deviations only' : ''}`
+    : '';
   renderSubTasksTable('sub-t2-tasks-container', detailed, 'sub-t2-right-count');
 }
 
@@ -1464,7 +1509,7 @@ function renderSubTab3() {
         <td data-value="${escapeHtml(r.name)}"><strong>${escapeHtml(r.name)}</strong>${getPersonRoleBadges(r.name)}</td>
         <td data-value="${escapeHtml(r.team)}"><span class="team-pill">${escapeHtml(r.team)}</span></td>
         <td data-value="${r.total}">${r.total.toLocaleString()}</td>
-        <td data-value="${r.dev}">${r.dev.toLocaleString()}</td>
+        <td class="dev-num-cell" data-value="${r.dev}" data-dev-qc="${escapeHtml(r.name)}" title="Click to show only deviations for ${escapeHtml(r.name)}"><span class="dev-click-pill ${r.dev > 0 ? 'has-dev' : ''}">${r.dev.toLocaleString()}</span></td>
         <td data-value="${pct}">${renderRatePill(r.dev, r.total)}</td>
         <td class="wrap-cell">${escapeHtml(lbls)}</td>
       </tr>`;
@@ -1472,16 +1517,31 @@ function renderSubTab3() {
   </table></div>`;
   attachTableSort(leftEl.querySelector('table'), false);
 
-  for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
-    tr.addEventListener('click', () => {
-      const p = tr.dataset.person;
-      state.subT3QcFilter = state.subT3QcFilter === p ? null : p;
+  for (const cell of leftEl.querySelectorAll('td[data-dev-qc]')) {
+    cell.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const p = cell.dataset.devQc;
+      const already = state.subT3QcFilter === p && state.subT3DevOnly;
+      if (already) state.subT3DevOnly = false;
+      else { state.subT3QcFilter = p; state.subT3DevOnly = true; }
       renderSubTab3();
     });
   }
 
-  const detailed = state.subT3QcFilter ? list.filter((t) => t.QC === state.subT3QcFilter) : list;
-  document.getElementById('sub-t3-filter-status').textContent = state.subT3QcFilter ? `QC: ${state.subT3QcFilter}` : '';
+  for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
+    tr.addEventListener('click', () => {
+      const p = tr.dataset.person;
+      if (state.subT3QcFilter === p && !state.subT3DevOnly) state.subT3QcFilter = null;
+      else { state.subT3QcFilter = p; state.subT3DevOnly = false; }
+      renderSubTab3();
+    });
+  }
+
+  let detailed = state.subT3QcFilter ? list.filter((t) => t.QC === state.subT3QcFilter) : list;
+  if (state.subT3DevOnly) detailed = detailed.filter(isSubDeviation);
+  document.getElementById('sub-t3-filter-status').textContent = state.subT3QcFilter
+    ? `QC: ${state.subT3QcFilter}${state.subT3DevOnly ? ' · Deviations only' : ''}`
+    : '';
   renderSubTasksTable('sub-t3-tasks-container', detailed, 'sub-t3-right-count');
 }
 
@@ -1521,7 +1581,7 @@ function renderPersonLabelBreakdown({
   for (const t of list) {
     const person = t[personField] || 'Unassigned';
     if (activePerson !== 'ALL' && person !== activePerson) continue;
-    const dev = isDeviation(t);
+    const dev = isSubDeviation(t);
     for (const lbl of t.LabelList) {
       if (word && !lbl.toLowerCase().includes(word)) continue;
       const k = `${person}|||${lbl}`;
@@ -1629,20 +1689,21 @@ function renderSubTasksTable(containerId, tasks, countId) {
   table.innerHTML = `<thead><tr>
     ${sortableTh('Created Date', 'number')}
     ${sortableTh('Key')}
-    ${sortableTh('Parent / Linked IPG')}
     ${sortableTh('Summary')}
     ${sortableTh('Labels')}
+    ${sortableTh('Responsible Operator')}
+    ${sortableTh('Quality Controller')}
+    ${sortableTh('CPP', 'number')}
+    ${sortableTh('Client')}
     ${sortableTh('Status')}
     ${sortableTh('Assessment Point')}
     ${sortableTh('Team')}
-    ${sortableTh('Responsible Operator')}
-    ${sortableTh('Quality Controller')}
-    ${sortableTh('Client')}
+    ${sortableTh('Parent / Linked IPG')}
   </tr></thead>`;
 
   const tbody = document.createElement('tbody');
   if (!shown.length) {
-    tbody.innerHTML = '<tr><td colspan="11">No matching sub-tasks</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="12">No matching sub-tasks</td></tr>';
   } else {
     for (const t of shown) {
       const done = isDoneStatus(t.Status);
@@ -1653,6 +1714,11 @@ function renderSubTasksTable(containerId, tasks, countId) {
       const parentLink = linkedArr.length
         ? linkedArr.map((k) => `<a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(k)}" target="_blank" rel="noopener">${escapeHtml(k)}</a>`).join(', ')
         : '-';
+      const cppDisp = t.CPP !== null ? String(t.CPP) : '—';
+      const cppVal = t.CPP !== null ? t.CPP : 0;
+      const cppHtml = t.CPP !== null && t.CPP < 0
+        ? `<span class="rate-pill">${escapeHtml(cppDisp)}</span>`
+        : escapeHtml(cppDisp);
 
       const tr = document.createElement('tr');
       tr.className = 'task-row';
@@ -1660,25 +1726,27 @@ function renderSubTasksTable(containerId, tasks, countId) {
       tr.innerHTML = `
         <td data-label="Created Date" data-value="${t.CreatedMs}">${escapeHtml(createdShort)}</td>
         <td data-label="Key" data-value="${escapeHtml(t.Key)}"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
-        <td data-label="Parent / Linked IPG" data-value="${escapeHtml(linkedRaw)}">${parentLink}</td>
         <td data-label="Summary" class="wrap-cell">${escapeHtml(t.Summary)}</td>
         <td data-label="Labels" class="wrap-cell">${escapeHtml(t.Labels)}</td>
+        <td data-label="Responsible Operator" data-value="${escapeHtml(t.Operator)}" class="wrap-cell">${escapeHtml(t.Operator)}${getPersonRoleBadges(t.Operator)}</td>
+        <td data-label="Quality Controller" data-value="${escapeHtml(t.QC)}" class="wrap-cell">${escapeHtml(t.QC)}${getPersonRoleBadges(t.QC)}</td>
+        <td data-label="CPP" data-value="${cppVal}">${cppHtml}</td>
+        <td data-label="Client">${escapeHtml(t.Client_Combined)}</td>
         <td data-label="Status" data-value="${escapeHtml(t.Status)}"><span class="${pillClass}">${escapeHtml(t.Status)}</span></td>
         <td data-label="Assessment Point" class="wrap-cell">${escapeHtml(t.Assessment)}</td>
         <td data-label="Team" data-value="${escapeHtml(t.Team)}"><span class="team-pill">${escapeHtml(t.Team)}</span></td>
-        <td data-label="Responsible Operator" data-value="${escapeHtml(t.Operator)}" class="wrap-cell">${escapeHtml(t.Operator)}${getPersonRoleBadges(t.Operator)}</td>
-        <td data-label="Quality Controller" data-value="${escapeHtml(t.QC)}" class="wrap-cell">${escapeHtml(t.QC)}${getPersonRoleBadges(t.QC)}</td>
-        <td data-label="Client">${escapeHtml(t.Client_Combined)}</td>
+        <td data-label="Parent / Linked IPG" data-value="${escapeHtml(linkedRaw)}">${parentLink}</td>
       `;
 
       const detailTr = document.createElement('tr');
       detailTr.className = 'detail-row';
       detailTr.hidden = !state.expandedKeys.has(t.Key);
-      detailTr.innerHTML = `<td colspan="11">
+      detailTr.innerHTML = `<td colspan="12">
         <div class="detail-grid">
           <div class="detail-kv"><strong>Parent / Linked IPG</strong><span>${parentLink}</span></div>
           <div class="detail-kv"><strong>Responsible Operator</strong><span>${escapeHtml(t.Operator)}</span></div>
           <div class="detail-kv"><strong>Quality Controller</strong><span>${escapeHtml(t.QC)}</span></div>
+          <div class="detail-kv"><strong>CPP</strong><span>${escapeHtml(cppDisp)}</span></div>
           <div class="detail-kv"><strong>Assignee</strong><span>${escapeHtml(t.Assignee)}</span></div>
           <div class="detail-kv"><strong>Labels</strong><span>${escapeHtml(t.Labels)}</span></div>
           <div class="detail-kv"><strong>Assessment Point</strong><span>${escapeHtml(t.Assessment)}</span></div>
