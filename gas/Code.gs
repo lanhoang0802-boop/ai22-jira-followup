@@ -11,6 +11,7 @@ const DEFAULTS = {
   SPREADSHEET_ID: '', // Set in Project Settings -> Script Properties (or leave blank if bound to Sheet)
   SHEET_NAME: 'Jira_Tasks',
   SUB_SHEET_NAME: 'Sub_Tasks',
+  LOG_SHEET_NAME: 'Sync_Logs',
   EXECUTION_BUDGET_MS: 240000,
 };
 
@@ -45,6 +46,17 @@ const SUB_HEADERS = [
   'Labels',
   'Created',
   'Synced_At',
+];
+
+const LOG_HEADERS = [
+  'Timestamp',
+  'Action',
+  'Status',
+  'Range / Detail',
+  'Main Count',
+  'Sub Count',
+  'Duration (s)',
+  'Message',
 ];
 
 const TEAM_PREFIX_MAP = {
@@ -135,6 +147,15 @@ function doGet(e) {
       });
     }
 
+    if (action === 'logs') {
+      const logs = readSheetRows(getSheetName('LOG_SHEET_NAME', DEFAULTS.LOG_SHEET_NAME), LOG_HEADERS);
+      return jsonResponse({
+        ok: true,
+        count: logs.length,
+        logs: logs.slice(-100).reverse(),
+      });
+    }
+
     if (action === 'sync') {
       const now = new Date();
       const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -147,6 +168,7 @@ function doGet(e) {
     // Default: read from Google Sheet
     const tasks = readSheetRows(getSheetName('SHEET_NAME', DEFAULTS.SHEET_NAME), HEADERS);
     const subTasks = readSheetRows(getSheetName('SUB_SHEET_NAME', DEFAULTS.SUB_SHEET_NAME), SUB_HEADERS);
+    appendSyncLog('read', 'OK', 'Sheet read', tasks.length, subTasks.length, 0, 'Loaded Sheet rows');
     return jsonResponse({
       ok: true,
       lastSync: props.getProperty('LAST_SYNC_AT') || null,
@@ -156,11 +178,33 @@ function doGet(e) {
       subTasks: subTasks,
     });
   } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    appendSyncLog('doGet', 'ERROR', '', 0, 0, 0, msg);
     return jsonResponse({
       ok: false,
-      error: err && err.message ? err.message : String(err),
+      error: msg,
     });
   }
+}
+
+function appendSyncLog(action, status, detail, mainCount, subCount, durationSec, message) {
+  try {
+    const sheet = getTargetSheet(getSheetName('LOG_SHEET_NAME', DEFAULTS.LOG_SHEET_NAME), LOG_HEADERS);
+    sheet.appendRow([
+      new Date().toISOString(),
+      String(action || ''),
+      String(status || ''),
+      String(detail || ''),
+      Number(mainCount) || 0,
+      Number(subCount) || 0,
+      Number(durationSec) || 0,
+      String(message || '').slice(0, 2000),
+    ]);
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 501) {
+      sheet.deleteRows(2, lastRow - 501);
+    }
+  } catch (_) {}
 }
 
 function getSheetName(propKey, fallbackName) {
@@ -209,12 +253,15 @@ function readSheetRows(sheetName, headers) {
 }
 
 function syncJiraToSheet(startDate, endDate) {
+  const startMs = Date.now();
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(3000)) {
+    const msg = 'Another user is syncing new data, currently unable to sync. Please wait a moment and try again.';
+    appendSyncLog('sync', 'LOCKED', `${startDate} -> ${endDate}`, 0, 0, 0, msg);
     return {
       ok: false,
       locked: true,
-      error: 'Another user is syncing new data, currently unable to sync. Please wait a moment and try again.',
+      error: msg,
     };
   }
 
@@ -231,6 +278,7 @@ function syncJiraToSheet(startDate, endDate) {
       if (!isNaN(ageMs) && ageMs < 60000) {
         const allTasks = readSheetRows(mainSheetName, HEADERS);
         const allSubTasks = readSheetRows(subSheetName, SUB_HEADERS);
+        appendSyncLog('sync', 'COOLDOWN', currentRange, allTasks.length, allSubTasks.length, 0, 'Returned cached Sheet within 60s cooldown');
         return {
           ok: true,
           syncedCount: 0,
@@ -255,7 +303,6 @@ function syncJiraToSheet(startDate, endDate) {
       throw new Error('JIRA_EMAIL or JIRA_API_TOKEN is not configured in Script Properties.');
     }
 
-    const startMs = Date.now();
     const authHeader = 'Basic ' + Utilities.base64Encode(email + ':' + token);
     const syncTimestamp = new Date().toISOString();
 
@@ -279,7 +326,7 @@ function syncJiraToSheet(startDate, endDate) {
       .map((issue) => mapIssueToRow(issue, syncTimestamp));
     const mainAppended = upsertRowsByKey(mainSheetName, HEADERS, fetchedMain);
 
-    const subJql = `created >= "${startDate}" and created <= "${endDate}" and (issuetype in subTaskIssueTypes() OR project = IN)`;
+    const subJql = `created >= "${startDate}" and created <= "${endDate}" and (issuetype in subTaskIssueTypes() OR project = "IN")`;
     const subFields = [
       'summary',
       'status',
@@ -304,6 +351,16 @@ function syncJiraToSheet(startDate, endDate) {
     props.setProperty('LAST_SYNC_RANGE', currentRange);
     const allTasks = readSheetRows(mainSheetName, HEADERS);
     const allSubTasks = readSheetRows(subSheetName, SUB_HEADERS);
+    const durationSec = Number(((Date.now() - startMs) / 1000).toFixed(1));
+    appendSyncLog(
+      'sync',
+      'OK',
+      `${startDate} -> ${endDate}`,
+      fetchedMain.length,
+      fetchedSub.length,
+      durationSec,
+      `Main: ${fetchedMain.length} (${mainAppended} new), Sub: ${fetchedSub.length} (${subAppended} new)`
+    );
 
     return {
       ok: true,
@@ -313,10 +370,16 @@ function syncJiraToSheet(startDate, endDate) {
       subSyncedCount: fetchedSub.length,
       subAppendedCount: subAppended,
       subTotalCount: allSubTasks.length,
+      durationSec: durationSec,
       lastSync: syncTimestamp,
       tasks: allTasks,
       subTasks: allSubTasks,
     };
+  } catch (err) {
+    const durationSec = Number(((Date.now() - startMs) / 1000).toFixed(1));
+    const msg = err && err.message ? err.message : String(err);
+    appendSyncLog('sync', 'ERROR', `${startDate} -> ${endDate}`, 0, 0, durationSec, msg);
+    throw err;
   } finally {
     lock.releaseLock();
   }
