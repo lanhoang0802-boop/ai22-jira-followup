@@ -42,12 +42,12 @@ const state = {
   subT3RoleFilter: 'ALL',
   subT3QcFilter: null,
   subT3DevOnly: false,
-  subT4OpSelect: 'ALL',
-  subT4LabelSearch: '',
-  subT4RowFilter: null,
-  subT5QcSelect: 'ALL',
-  subT5LabelSearch: '',
-  subT5RowFilter: null,
+  subT4LabelWord: '',
+  subT4LabelSelect: 'ALL',
+  subT4Expanded: new Set(),
+  subT5LabelWord: '',
+  subT5LabelSelect: 'ALL',
+  subT5Expanded: new Set(),
   expandedKeys: new Set(),
   webappUrl: '',
   appPin: '',
@@ -69,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupFetchDialog();
   setupSettingsDialog();
   setupActions();
+  setupColumnResizeObserver();
   initializeData();
 });
 
@@ -357,11 +358,19 @@ function normalizeSubTask(raw) {
     CreatedMs: createdMs,
     CreatedOslo: createdMs ? toOsloString(createdMs) : '',
     CPP: cpp,
+    SubAssessment: (cpp !== null && cpp < 0)
+      ? 'CPP < 0 (Sub task with deviation)'
+      : 'CPP >= 0 (Sub task with no deviation)',
   };
 }
 
 function isSubDeviation(t) {
   return t.CPP !== null && t.CPP < 0;
+}
+
+function hasValidOperator(t) {
+  const op = String(t.Operator || '').trim();
+  return Boolean(op) && op.toLowerCase() !== 'unassigned';
 }
 
 function updateConnectionBadge(text, connected) {
@@ -370,9 +379,27 @@ function updateConnectionBadge(text, connected) {
 }
 
 function populateAssessmentCombo(tasksSource) {
-  const source = tasksSource || (state.viewMode === 'sub' ? state.allSubTasks : state.allTasks);
   const select = document.getElementById('assessment-filter');
   const prev = select.value;
+  if (state.viewMode === 'sub') {
+    const subOpts = [
+      'CPP < 0 (Sub task with deviation)',
+      'CPP >= 0 (Sub task with no deviation)',
+    ];
+    select.replaceChildren(
+      new Option('All Assessment Points', 'ALL'),
+      ...subOpts.map((v) => new Option(v, v))
+    );
+    if ([...select.options].some((o) => o.value === prev)) {
+      select.value = prev;
+    } else {
+      select.value = 'ALL';
+      state.assessmentFilter = 'ALL';
+    }
+    return;
+  }
+
+  const source = tasksSource || state.allTasks;
   const set = new Set();
   for (const t of source) {
     for (const val of t.AssessmentList) set.add(val);
@@ -460,12 +487,18 @@ function applyGlobalFilters() {
   });
 
   const dateFilteredMain = filterByDate(state.allTasks);
-  const dateFilteredSub = filterByDate(state.allSubTasks);
+  const dateFilteredSub = filterByDate(state.allSubTasks).filter(hasValidOperator);
 
   populateAssessmentCombo(state.viewMode === 'sub' ? dateFilteredSub : dateFilteredMain);
 
   const matchesSearch = (t, isSub) => {
-    if (state.assessmentFilter !== 'ALL' && !t.AssessmentList.includes(state.assessmentFilter)) return false;
+    if (state.assessmentFilter !== 'ALL') {
+      if (isSub) {
+        if (t.SubAssessment !== state.assessmentFilter) return false;
+      } else if (!t.AssessmentList.includes(state.assessmentFilter)) {
+        return false;
+      }
+    }
     if (isSub && state.teamFilter !== 'ALL' && t.Team !== state.teamFilter) return false;
     if (q) {
       const hay =
@@ -1263,24 +1296,20 @@ function setupSubTabControls() {
       renderSubTab3();
     });
   }
-  document.getElementById('sub-t4-op-select').addEventListener('change', (e) => {
-    state.subT4OpSelect = e.target.value;
-    state.subT4RowFilter = null;
+  document.getElementById('sub-t4-label-word').addEventListener('input', (e) => {
+    state.subT4LabelWord = e.target.value;
     renderSubTab4();
   });
-  document.getElementById('sub-t4-label-search').addEventListener('input', (e) => {
-    state.subT4LabelSearch = e.target.value;
-    state.subT4RowFilter = null;
+  document.getElementById('sub-t4-label-select').addEventListener('change', (e) => {
+    state.subT4LabelSelect = e.target.value;
     renderSubTab4();
   });
-  document.getElementById('sub-t5-qc-select').addEventListener('change', (e) => {
-    state.subT5QcSelect = e.target.value;
-    state.subT5RowFilter = null;
+  document.getElementById('sub-t5-label-word').addEventListener('input', (e) => {
+    state.subT5LabelWord = e.target.value;
     renderSubTab5();
   });
-  document.getElementById('sub-t5-label-search').addEventListener('input', (e) => {
-    state.subT5LabelSearch = e.target.value;
-    state.subT5RowFilter = null;
+  document.getElementById('sub-t5-label-select').addEventListener('change', (e) => {
+    state.subT5LabelSelect = e.target.value;
     renderSubTab5();
   });
 }
@@ -1545,126 +1574,208 @@ function renderSubTab3() {
   renderSubTasksTable('sub-t3-tasks-container', detailed, 'sub-t3-right-count');
 }
 
-function renderPersonLabelBreakdown({
-  list,
+function renderSubLabelBreakdownTab({
   personField,
   personColLabel,
+  wordSearch,
+  selectedLabel,
+  expandedSet,
   selectId,
-  selectedPerson,
-  labelSearch,
-  rowFilter,
-  summaryId,
-  tasksId,
+  labelsContainerId,
+  peopleContainerId,
   countId,
   statusId,
-  onSelectPerson,
-  onSelectRow,
+  onSelectLabel,
+  rerender,
 }) {
-  const selectEl = document.getElementById(selectId);
-  const peopleSet = new Set(list.map((t) => t[personField] || 'Unassigned'));
-  const sortedPeople = [...peopleSet].sort((a, b) => collator.compare(a, b));
-  selectEl.replaceChildren(
-    new Option(`All ${personColLabel}s`, 'ALL'),
-    ...sortedPeople.map((p) => new Option(p, p))
-  );
-  if ([...selectEl.options].some((o) => o.value === selectedPerson)) {
-    selectEl.value = selectedPerson;
-  } else {
-    selectEl.value = 'ALL';
-    onSelectPerson('ALL');
-  }
+  // Always only count labels from sub-tasks with CPP < 0
+  const devList = state.filteredSubTasks.filter(isSubDeviation);
+  const labelMap = new Map();
+  let totalMatches = 0;
 
-  const activePerson = selectEl.value;
-  const word = labelSearch.trim().toLowerCase();
-  const comboMap = new Map();
-
-  for (const t of list) {
-    const person = t[personField] || 'Unassigned';
-    if (activePerson !== 'ALL' && person !== activePerson) continue;
-    const dev = isSubDeviation(t);
+  for (const t of devList) {
     for (const lbl of t.LabelList) {
-      if (word && !lbl.toLowerCase().includes(word)) continue;
-      const k = `${person}|||${lbl}`;
-      if (!comboMap.has(k)) comboMap.set(k, { person, team: t.Team, label: lbl, total: 0, dev: 0 });
-      const entry = comboMap.get(k);
-      entry.total++;
-      if (dev) entry.dev++;
+      labelMap.set(lbl, (labelMap.get(lbl) || 0) + 1);
+      totalMatches++;
     }
   }
 
-  const rows = [...comboMap.values()].sort((a, b) => b.dev - a.dev || b.total - a.total || collator.compare(a.label, b.label));
-  const leftEl = document.getElementById(summaryId);
+  const selectEl = document.getElementById(selectId);
+  const sortedLabels = [...labelMap.entries()].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0]));
+  selectEl.replaceChildren(
+    new Option('All Deviation Labels', 'ALL'),
+    ...sortedLabels.map(([lbl, cnt]) => new Option(`${lbl} (${cnt})`, lbl))
+  );
+  if ([...selectEl.options].some((o) => o.value === selectedLabel)) {
+    selectEl.value = selectedLabel;
+  } else {
+    selectEl.value = 'ALL';
+    onSelectLabel('ALL');
+  }
+
+  const activeLabel = selectEl.value;
+  const word = wordSearch.trim().toLowerCase();
+  const visibleLabels = sortedLabels.filter(([lbl]) => !word || lbl.toLowerCase().includes(word));
+
+  const leftEl = document.getElementById(labelsContainerId);
   leftEl.innerHTML = `<div class="table-wrapper"><table class="m3-table">
-    <thead><tr>${sortableTh(personColLabel)}${sortableTh('Label')}${sortableTh('Total', 'number')}${sortableTh('Dev', 'number')}${sortableTh('Rate', 'number')}</tr></thead>
-    <tbody>${rows.slice(0, 250).map((r) => {
-      const sel = rowFilter && rowFilter.person === r.person && rowFilter.label === r.label ? 'selected-row' : '';
-      const pct = r.total ? ((r.dev / r.total) * 100).toFixed(1) : '0.0';
-      return `<tr class="${sel}" data-person="${escapeHtml(r.person)}" data-label="${escapeHtml(r.label)}">
-        <td data-value="${escapeHtml(r.person)}"><strong>${escapeHtml(r.person)}</strong>${getPersonRoleBadges(r.person)}</td>
-        <td data-value="${escapeHtml(r.label)}"><span class="team-pill">${escapeHtml(r.label)}</span></td>
-        <td data-value="${r.total}">${r.total.toLocaleString()}</td>
-        <td data-value="${r.dev}">${r.dev.toLocaleString()}</td>
-        <td data-value="${pct}">${renderRatePill(r.dev, r.total)}</td>
+    <thead><tr>${sortableTh('Label')}${sortableTh('Dev Tasks', 'number')}${sortableTh('Share %', 'number')}</tr></thead>
+    <tbody>${visibleLabels.map(([lbl, cnt]) => {
+      const sel = activeLabel === lbl ? 'selected-row' : '';
+      const pct = totalMatches ? ((cnt / totalMatches) * 100).toFixed(1) : '0.0';
+      return `<tr class="${sel}" data-lbl="${escapeHtml(lbl)}">
+        <td data-value="${escapeHtml(lbl)}"><span class="team-pill">${escapeHtml(lbl)}</span></td>
+        <td data-value="${cnt}">${cnt.toLocaleString()}</td>
+        <td data-value="${pct}">${pct}%</td>
       </tr>`;
-    }).join('') || '<tr><td colspan="5">No matching label records</td></tr>'}</tbody>
+    }).join('') || '<tr><td colspan="3">No deviation labels (CPP &lt; 0)</td></tr>'}</tbody>
   </table></div>`;
   attachTableSort(leftEl.querySelector('table'), false);
 
-  for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
+  for (const tr of leftEl.querySelectorAll('tbody tr[data-lbl]')) {
     tr.addEventListener('click', () => {
-      const next = { person: tr.dataset.person, label: tr.dataset.label };
-      const same = rowFilter && rowFilter.person === next.person && rowFilter.label === next.label;
-      onSelectRow(same ? null : next);
+      const lbl = tr.dataset.lbl;
+      onSelectLabel(activeLabel === lbl ? 'ALL' : lbl);
+      rerender();
     });
   }
 
-  const detailed = list.filter((t) => {
-    const person = t[personField] || 'Unassigned';
-    if (activePerson !== 'ALL' && person !== activePerson) return false;
+  const matchingTasks = devList.filter((t) => {
+    if (activeLabel !== 'ALL' && !t.LabelList.includes(activeLabel)) return false;
     if (word && !t.LabelList.some((l) => l.toLowerCase().includes(word))) return false;
-    if (rowFilter && (person !== rowFilter.person || !t.LabelList.includes(rowFilter.label))) return false;
     return true;
   });
 
-  document.getElementById(statusId).textContent = rowFilter
-    ? `${rowFilter.person} · Label: ${rowFilter.label}`
-    : '';
-  renderSubTasksTable(tasksId, detailed, countId);
+  const personMap = new Map();
+  for (const t of matchingTasks) {
+    const person = t[personField] || 'Unassigned';
+    if (!personMap.has(person)) {
+      personMap.set(person, { person, team: t.Team, tasks: [], labelCounts: new Map() });
+    }
+    const g = personMap.get(person);
+    g.tasks.push(t);
+    for (const lbl of t.LabelList) {
+      if (activeLabel !== 'ALL' && lbl !== activeLabel) continue;
+      if (word && !lbl.toLowerCase().includes(word)) continue;
+      g.labelCounts.set(lbl, (g.labelCounts.get(lbl) || 0) + 1);
+    }
+  }
+
+  const groups = [...personMap.values()].sort((a, b) => b.tasks.length - a.tasks.length || collator.compare(a.person, b.person));
+  document.getElementById(countId).textContent = `${groups.length} ${personColLabel.toLowerCase()}s · ${matchingTasks.length} deviation tasks · Click row to expand`;
+  document.getElementById(statusId).textContent = activeLabel !== 'ALL' ? `Label: ${activeLabel}` : '';
+
+  const rightEl = document.getElementById(peopleContainerId);
+  const wrap = document.createElement('div');
+  wrap.className = 'table-wrapper';
+  const table = document.createElement('table');
+  table.className = 'm3-table wide-table';
+  table.innerHTML = `<thead><tr>
+    ${sortableTh(personColLabel)}
+    ${sortableTh('Team')}
+    ${sortableTh('Count', 'number')}
+    ${sortableTh('Matched Labels')}
+  </tr></thead>`;
+
+  const tbody = document.createElement('tbody');
+  if (!groups.length) {
+    tbody.innerHTML = '<tr><td colspan="4">No matching CPP &lt; 0 tasks</td></tr>';
+  } else {
+    for (const g of groups) {
+      const isExpanded = expandedSet.has(g.person);
+      const chevron = isExpanded ? '▼' : '▶';
+      const labelsSummary = topLabelsText(g.labelCounts, 5);
+
+      const tr = document.createElement('tr');
+      tr.className = 'group-row';
+      tr.innerHTML = `
+        <td data-value="${escapeHtml(g.person)}"><span class="expand-chevron">${chevron}</span><strong>${escapeHtml(g.person)}</strong>${getPersonRoleBadges(g.person)}</td>
+        <td data-value="${escapeHtml(g.team)}"><span class="team-pill">${escapeHtml(g.team)}</span></td>
+        <td data-value="${g.tasks.length}"><span class="dev-click-pill has-dev">${g.tasks.length.toLocaleString()}</span></td>
+        <td class="wrap-cell">${escapeHtml(labelsSummary)}</td>
+      `;
+
+      const nestedTr = document.createElement('tr');
+      nestedTr.className = 'group-nested-row';
+      nestedTr.hidden = !isExpanded;
+      nestedTr.innerHTML = `<td colspan="4">
+        <div class="nested-subtable-wrap">
+          <table class="m3-table">
+            <thead><tr><th>Created Date</th><th>Key</th><th>Summary</th><th>Labels</th><th>CPP</th><th>Client</th><th>Parent / Linked IPG</th></tr></thead>
+            <tbody>${g.tasks.map((t) => {
+              const linkedRaw = t.LinkedMainTasks || t.ParentKey || '';
+              const linkedArr = linkedRaw ? linkedRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean) : [];
+              const parentLink = linkedArr.length
+                ? linkedArr.map((k) => `<a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(k)}" target="_blank" rel="noopener">${escapeHtml(k)}</a>`).join(', ')
+                : '-';
+              return `<tr>
+                <td style="white-space:nowrap;">${escapeHtml(t.CreatedOslo ? t.CreatedOslo.slice(0, 16) : '')}</td>
+                <td><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
+                <td class="wrap-cell">${escapeHtml(t.Summary)}</td>
+                <td class="wrap-cell">${escapeHtml(t.Labels)}</td>
+                <td><span class="rate-pill">${escapeHtml(String(t.CPP))}</span></td>
+                <td>${escapeHtml(t.Client_Combined)}</td>
+                <td>${parentLink}</td>
+              </tr>`;
+            }).join('')}</tbody>
+          </table>
+        </div>
+      </td>`;
+
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('a')) return;
+        if (expandedSet.has(g.person)) {
+          expandedSet.delete(g.person);
+          nestedTr.hidden = true;
+          tr.querySelector('.expand-chevron').textContent = '▶';
+        } else {
+          expandedSet.add(g.person);
+          nestedTr.hidden = false;
+          tr.querySelector('.expand-chevron').textContent = '▼';
+        }
+      });
+
+      tbody.append(tr, nestedTr);
+    }
+  }
+
+  table.appendChild(tbody);
+  if (groups.length) attachTableSort(table, true);
+  wrap.appendChild(table);
+  rightEl.replaceChildren(wrap);
 }
 
 function renderSubTab4() {
-  renderPersonLabelBreakdown({
-    list: state.filteredSubTasks,
+  renderSubLabelBreakdownTab({
     personField: 'Operator',
     personColLabel: 'Responsible Operator',
-    selectId: 'sub-t4-op-select',
-    selectedPerson: state.subT4OpSelect,
-    labelSearch: state.subT4LabelSearch,
-    rowFilter: state.subT4RowFilter,
-    summaryId: 'sub-t4-summary-container',
-    tasksId: 'sub-t4-tasks-container',
+    wordSearch: state.subT4LabelWord,
+    selectedLabel: state.subT4LabelSelect,
+    expandedSet: state.subT4Expanded,
+    selectId: 'sub-t4-label-select',
+    labelsContainerId: 'sub-t4-labels-container',
+    peopleContainerId: 'sub-t4-ops-container',
     countId: 'sub-t4-right-count',
     statusId: 'sub-t4-filter-status',
-    onSelectPerson: (v) => { state.subT4OpSelect = v; },
-    onSelectRow: (v) => { state.subT4RowFilter = v; renderSubTab4(); },
+    onSelectLabel: (v) => { state.subT4LabelSelect = v; },
+    rerender: renderSubTab4,
   });
 }
 
 function renderSubTab5() {
-  renderPersonLabelBreakdown({
-    list: state.filteredSubTasks,
+  renderSubLabelBreakdownTab({
     personField: 'QC',
     personColLabel: 'Quality Controller',
-    selectId: 'sub-t5-qc-select',
-    selectedPerson: state.subT5QcSelect,
-    labelSearch: state.subT5LabelSearch,
-    rowFilter: state.subT5RowFilter,
-    summaryId: 'sub-t5-summary-container',
-    tasksId: 'sub-t5-tasks-container',
+    wordSearch: state.subT5LabelWord,
+    selectedLabel: state.subT5LabelSelect,
+    expandedSet: state.subT5Expanded,
+    selectId: 'sub-t5-label-select',
+    labelsContainerId: 'sub-t5-labels-container',
+    peopleContainerId: 'sub-t5-qc-container',
     countId: 'sub-t5-right-count',
     statusId: 'sub-t5-filter-status',
-    onSelectPerson: (v) => { state.subT5QcSelect = v; },
-    onSelectRow: (v) => { state.subT5RowFilter = v; renderSubTab5(); },
+    onSelectLabel: (v) => { state.subT5LabelSelect = v; },
+    rerender: renderSubTab5,
   });
 }
 
@@ -1851,4 +1962,60 @@ function renderActionLogs() {
       <td class="wrap-cell">${escapeHtml(l.detail)}</td>
     </tr>`).join('') || '<tr><td colspan="5">No actions logged yet</td></tr>'}</tbody>
   </table></div>`;
+}
+
+function setupColumnResizeObserver() {
+  const applyAll = () => {
+    for (const table of document.querySelectorAll('table.m3-table')) {
+      enableColumnResizing(table);
+    }
+  };
+  applyAll();
+  const obs = new MutationObserver(() => applyAll());
+  for (const id of ['main-workspace', 'sub-workspace']) {
+    const el = document.getElementById(id);
+    if (el) obs.observe(el, { childList: true, subtree: true });
+  }
+}
+
+function enableColumnResizing(table) {
+  if (!table || !table.tHead || !table.tHead.rows[0]) return;
+  const ths = [...table.tHead.rows[0].cells];
+  for (const th of ths) {
+    if (th.querySelector('.col-resizer')) continue;
+    const handle = document.createElement('span');
+    handle.className = 'col-resizer';
+    handle.setAttribute('aria-hidden', 'true');
+    handle.addEventListener('click', (e) => e.stopPropagation());
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startW = th.getBoundingClientRect().width;
+      if (table.style.tableLayout !== 'fixed') {
+        for (const h of ths) {
+          const w = h.getBoundingClientRect().width;
+          h.style.width = `${w}px`;
+        }
+        table.style.tableLayout = 'fixed';
+      }
+      handle.classList.add('resizing');
+      document.body.style.cursor = 'col-resize';
+
+      const onMove = (ev) => {
+        const nextW = Math.max(52, startW + (ev.clientX - startX));
+        th.style.width = `${nextW}px`;
+        th.style.minWidth = `${nextW}px`;
+      };
+      const onUp = () => {
+        handle.classList.remove('resizing');
+        document.body.style.cursor = '';
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+    th.appendChild(handle);
+  }
 }
