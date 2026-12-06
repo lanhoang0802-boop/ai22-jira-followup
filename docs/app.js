@@ -8,10 +8,22 @@ const DEMO_TASKS = [
   { Key: 'IN-508194', Summary: 'Batch 628 - Professional standard', Status: 'Done', 'Assessment point': 'Correction A', 'Client TAG': 'Brent B', Client: 'Brent B', Company: 'ImageDesk', 'RE-Photo-HDR': 0, 'RE-Photo-basic': 8, Labels: 'Standard, QC-Note', Created: '2026-08-19T08:58:17.670+0200', 'Deadline, Post-production': '2026-08-19T19:00:00+0200' },
 ];
 
+const DEMO_SUB_TASKS = [
+  { Key: 'IN-523351', 'Parent Key': 'URC-32460', Summary: 'Photo HDR + Window pull', Status: 'Done', 'Assessment point': 'Deviation Production and QC, I', Team: 'Sky', 'Responsible Operator': 'Sky- Nguyen Chi Thong (Athur) JO', 'Quality Controller': 'Sky- Tran Thien Loc (Leo) TL QS', Assignee: 'Sky- Nguyen Chi Thong (Athur)', 'Client TAG': 'Krogsveen', Client: 'Krogsveen Vest', Labels: 'HDR, LostDetail', Created: '2026-08-22T09:15:00+0200' },
+  { Key: 'IN-523347', 'Parent Key': 'URC-32459', Summary: 'Virtual staging living room', Status: 'Quality Control 2', 'Assessment point': 'Approved', Team: 'Earth', 'Responsible Operator': 'E- Minh Duc (Finn) TL', 'Quality Controller': 'E- Khong Tu QS', Assignee: 'E- Khong Tu QS', 'Client TAG': 'Megler1', Client: 'Megler1 Oslo', Labels: 'VS, Standard', Created: '2026-08-22T08:40:00+0200' },
+  { Key: 'IN-523348', 'Parent Key': 'URC-32458', Summary: 'Twilight exterior retouch', Status: 'Done', 'Assessment point': 'Correction A', Team: 'Stone', 'Responsible Operator': 'STT- Minh Hieu', 'Quality Controller': 'STT- Anh Tu (Ryan) TL QS', Assignee: 'STT- Minh Hieu', 'Client TAG': 'PrivatMegleren', Client: 'PrivatMegleren Drammen', Labels: 'Twilight, ColorCast', Created: '2026-08-21T14:20:00+0200' },
+];
+
+const TEAM_ORDER = ['Earth', 'Fire', 'Metal', 'Water', 'Wood', 'Wind', 'Light', 'Sky', 'Stone', 'Other / Non-Team', 'Unassigned'];
+
 const state = {
+  viewMode: 'main',
   allTasks: [],
   filteredTasks: [],
+  allSubTasks: [],
+  filteredSubTasks: [],
   dateMode: 'all',
+  teamFilter: 'ALL',
   assessmentFilter: 'ALL',
   searchField: 'all',
   searchQuery: '',
@@ -22,6 +34,18 @@ const state = {
   t2WordSearch: '',
   t3GroupBy: 'Client_Combined',
   t3RowFilter: null,
+  subT1CardFilter: null,
+  subT1TeamFilter: null,
+  subT2RoleFilter: 'ALL',
+  subT2OpFilter: null,
+  subT3RoleFilter: 'ALL',
+  subT3QcFilter: null,
+  subT4OpSelect: 'ALL',
+  subT4LabelSearch: '',
+  subT4RowFilter: null,
+  subT5QcSelect: 'ALL',
+  subT5LabelSearch: '',
+  subT5RowFilter: null,
   expandedKeys: new Set(),
   webappUrl: '',
   appPin: '',
@@ -32,9 +56,12 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 
 document.addEventListener('DOMContentLoaded', () => {
   loadSavedConfig();
-  setupTabs();
+  setupModeSwitcher();
+  setupTabs('#main-workspace');
+  setupTabs('#sub-workspace');
   setupGlobalFilters();
   setupTabControls();
+  setupSubTabControls();
   setupFetchDialog();
   setupSettingsDialog();
   setupActions();
@@ -60,6 +87,8 @@ async function initializeData() {
 
 function loadDemoData() {
   state.allTasks = DEMO_TASKS.map(normalizeTask);
+  state.allSubTasks = DEMO_SUB_TASKS.map(normalizeSubTask);
+  document.getElementById('mode-sub-count').textContent = state.allSubTasks.length.toLocaleString();
   updateConnectionBadge('Demo Data · Connect Apps Script in Settings', false);
   populateAssessmentCombo();
   applyGlobalFilters();
@@ -98,15 +127,20 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
       throw new Error(data.error || 'Apps Script error.');
     }
     state.allTasks = (data.tasks || []).map(normalizeTask);
+    state.allSubTasks = (data.subTasks || []).map(normalizeSubTask);
+    document.getElementById('mode-sub-count').textContent = state.allSubTasks.length.toLocaleString();
     const syncLabel = data.lastSync ? `Last Sync: ${new Date(data.lastSync).toLocaleString()}` : 'Connected';
-    updateConnectionBadge(`${syncLabel} · ${state.allTasks.length.toLocaleString()} total tasks in Sheet`, true);
+    updateConnectionBadge(
+      `${syncLabel} · ${state.allTasks.length.toLocaleString()} main · ${state.allSubTasks.length.toLocaleString()} sub-tasks`,
+      true
+    );
     populateAssessmentCombo();
     syncInputsFromDateMode();
     applyGlobalFilters();
     showToast(
       action === 'sync'
-        ? `Fetched ${data.syncedCount ?? 0} tasks (${data.appendedCount ?? 0} new) into Jira_Tasks.`
-        : `Loaded ${state.allTasks.length.toLocaleString()} tasks from Jira_Tasks.`
+        ? `Fetched ${data.syncedCount ?? 0} main & ${data.subSyncedCount ?? 0} sub-tasks.`
+        : `Loaded ${state.allTasks.length.toLocaleString()} main & ${state.allSubTasks.length.toLocaleString()} sub-tasks.`
     );
   } catch (err) {
     showToast(`Connection error: ${err.message}`);
@@ -190,16 +224,66 @@ function normalizeTask(raw) {
   };
 }
 
+function combineClientFields(rawTag, rawClient) {
+  const clientTag = String(rawTag || 'Unassigned').trim() || 'Unassigned';
+  const client = String(rawClient || 'Unassigned').trim() || 'Unassigned';
+  const isInvalid = (v) => !v || ['unassigned', 'nan', 'none', ''].includes(v.toLowerCase());
+  const ctagValid = !isInvalid(clientTag);
+  const cvalValid = !isInvalid(client);
+  let combined = 'Unassigned';
+  if (ctagValid && cvalValid) {
+    combined = clientTag.toLowerCase() === client.toLowerCase() ? clientTag : `${clientTag} - ${client}`;
+  } else if (cvalValid) {
+    combined = client;
+  } else if (ctagValid) {
+    combined = clientTag;
+  }
+  return { clientTag, client, combined };
+}
+
+function normalizeSubTask(raw) {
+  const { clientTag, client, combined } = combineClientFields(raw['Client TAG'], raw['Client']);
+  const labelsRaw = String(raw['Labels'] || '').trim();
+  const labelList = labelsRaw
+    ? labelsRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean)
+    : ['No Label'];
+  const createdMs = raw.Created ? Date.parse(raw.Created) || 0 : 0;
+  const assessmentRaw = String(raw['Assessment point'] || 'unassessed..').trim() || 'unassessed..';
+  const assessmentList = parseAssessmentList(assessmentRaw);
+
+  return {
+    Key: String(raw.Key || '').trim(),
+    ParentKey: String(raw['Parent Key'] || '').trim(),
+    Summary: String(raw.Summary || '').trim(),
+    Status: String(raw.Status || 'Unknown').trim(),
+    Assessment: assessmentRaw,
+    AssessmentList: assessmentList.length ? assessmentList : ['unassessed..'],
+    Team: String(raw.Team || 'Unassigned').trim() || 'Unassigned',
+    Operator: String(raw['Responsible Operator'] || 'Unassigned').trim() || 'Unassigned',
+    QC: String(raw['Quality Controller'] || 'Unassigned').trim() || 'Unassigned',
+    Assignee: String(raw.Assignee || 'Unassigned').trim() || 'Unassigned',
+    ClientTAG: clientTag,
+    Client: client,
+    Client_Combined: combined,
+    Labels: labelsRaw || 'No Label',
+    LabelList: labelList,
+    Created: String(raw.Created || ''),
+    CreatedMs: createdMs,
+    CreatedOslo: createdMs ? toOsloString(createdMs) : '',
+  };
+}
+
 function updateConnectionBadge(text, connected) {
   document.getElementById('connection-status').classList.toggle('connected', connected);
   document.getElementById('connection-label').textContent = text;
 }
 
-function populateAssessmentCombo(tasksSource = state.allTasks) {
+function populateAssessmentCombo(tasksSource) {
+  const source = tasksSource || (state.viewMode === 'sub' ? state.allSubTasks : state.allTasks);
   const select = document.getElementById('assessment-filter');
   const prev = select.value;
   const set = new Set();
-  for (const t of tasksSource) {
+  for (const t of source) {
     for (const val of t.AssessmentList) set.add(val);
   }
   const unique = [...set].sort((a, b) => collator.compare(a, b));
@@ -277,34 +361,51 @@ function applyGlobalFilters() {
   const [minOslo, maxOslo] = getDateWindow();
   const q = state.searchQuery.trim().toLowerCase();
 
-  const dateFiltered = state.allTasks.filter((t) => {
+  const filterByDate = (list) => list.filter((t) => {
     if (state.dateMode !== 'all') {
       if (!t.CreatedOslo || t.CreatedOslo < minOslo || t.CreatedOslo > maxOslo) return false;
     }
     return true;
   });
 
-  populateAssessmentCombo(dateFiltered);
+  const dateFilteredMain = filterByDate(state.allTasks);
+  const dateFilteredSub = filterByDate(state.allSubTasks);
 
-  state.filteredTasks = dateFiltered.filter((t) => {
+  populateAssessmentCombo(state.viewMode === 'sub' ? dateFilteredSub : dateFilteredMain);
+
+  const matchesSearch = (t, isSub) => {
     if (state.assessmentFilter !== 'ALL' && !t.AssessmentList.includes(state.assessmentFilter)) return false;
+    if (isSub && state.teamFilter !== 'ALL' && t.Team !== state.teamFilter) return false;
     if (q) {
       const hay =
         state.searchField === 'all'
-          ? `${t.Key} ${t.Summary} ${t.Status} ${t.Assessment} ${t.ClientTAG} ${t.Client} ${t.Company} ${t.Labels}`.toLowerCase()
+          ? (isSub
+              ? `${t.Key} ${t.ParentKey} ${t.Summary} ${t.Status} ${t.Assessment} ${t.Team} ${t.Operator} ${t.QC} ${t.ClientTAG} ${t.Client} ${t.Labels}`.toLowerCase()
+              : `${t.Key} ${t.Summary} ${t.Status} ${t.Assessment} ${t.ClientTAG} ${t.Client} ${t.Company} ${t.Labels}`.toLowerCase())
           : String(t[state.searchField] || '').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
-  });
+  };
+
+  state.filteredTasks = dateFilteredMain.filter((t) => matchesSearch(t, false));
+  state.filteredSubTasks = dateFilteredSub.filter((t) => matchesSearch(t, true));
 
   document.getElementById('btn-clear-filters').hidden =
-    state.dateMode === 'all' && state.assessmentFilter === 'ALL' && !q;
+    state.dateMode === 'all' && state.assessmentFilter === 'ALL' && state.teamFilter === 'ALL' && !q;
 
-  renderTab1();
-  renderTab2();
-  renderTab3();
-  renderTab4();
+  if (state.viewMode === 'sub') {
+    renderSubTab1();
+    renderSubTab2();
+    renderSubTab3();
+    renderSubTab4();
+    renderSubTab5();
+  } else {
+    renderTab1();
+    renderTab2();
+    renderTab3();
+    renderTab4();
+  }
 }
 
 function isDoneStatus(s) {
@@ -716,9 +817,38 @@ function renderTaskDetailTable(containerId, tableId, rows, cols) {
 }
 
 /* ---------------- Controls & Wiring ---------------- */
-function setupTabs() {
-  const tabs = [...document.querySelectorAll('[role="tab"]')];
-  const panels = [...document.querySelectorAll('[role="tabpanel"]')];
+function setupModeSwitcher() {
+  const mainBtn = document.getElementById('mode-main-btn');
+  const subBtn = document.getElementById('mode-sub-btn');
+  const mainWs = document.getElementById('main-workspace');
+  const subWs = document.getElementById('sub-workspace');
+  const teamWrap = document.getElementById('team-filter-wrap');
+  const titleEl = document.getElementById('app-title');
+
+  const setMode = (mode) => {
+    state.viewMode = mode;
+    const isSub = mode === 'sub';
+    mainBtn.setAttribute('aria-pressed', String(!isSub));
+    subBtn.setAttribute('aria-pressed', String(isSub));
+    mainWs.hidden = isSub;
+    subWs.hidden = !isSub;
+    teamWrap.hidden = !isSub;
+    titleEl.textContent = isSub
+      ? 'Jira Sub-Task Deviation Follow-Up Analyzer'
+      : 'Jira Main Task Deviation Follow-Up Analyzer';
+    syncInputsFromDateMode();
+    applyGlobalFilters();
+  };
+
+  mainBtn.addEventListener('click', () => setMode('main'));
+  subBtn.addEventListener('click', () => setMode('sub'));
+}
+
+function setupTabs(rootSelector) {
+  const root = document.querySelector(rootSelector);
+  if (!root) return;
+  const tabs = [...root.querySelectorAll('[role="tab"]')];
+  const panels = [...root.querySelectorAll('[role="tabpanel"]')];
 
   const selectTab = (selected) => {
     state.activeTabId = selected.id;
@@ -756,7 +886,8 @@ function syncInputsFromDateMode() {
   if (state.dateMode === 'custom') return;
 
   if (state.dateMode === 'all') {
-    const dates = state.allTasks.map((t) => t.CreatedOslo?.slice(0, 10)).filter(Boolean).sort();
+    const src = state.viewMode === 'sub' ? state.allSubTasks : state.allTasks;
+    const dates = src.map((t) => t.CreatedOslo?.slice(0, 10)).filter(Boolean).sort();
     startEl.value = dates[0] || '';
     endEl.value = dates[dates.length - 1] || getOsloTodayYmd();
     return;
@@ -788,6 +919,10 @@ function setupGlobalFilters() {
   startEl.addEventListener('change', onManualDateEdit);
   endEl.addEventListener('change', onManualDateEdit);
 
+  document.getElementById('team-filter').addEventListener('change', (e) => {
+    state.teamFilter = e.target.value;
+    applyGlobalFilters();
+  });
   document.getElementById('assessment-filter').addEventListener('change', (e) => {
     state.assessmentFilter = e.target.value;
     applyGlobalFilters();
@@ -811,9 +946,11 @@ function setupGlobalFilters() {
 
   document.getElementById('btn-clear-filters').addEventListener('click', () => {
     state.dateMode = 'all';
+    state.teamFilter = 'ALL';
     state.assessmentFilter = 'ALL';
     state.searchQuery = '';
     dateMode.value = 'all';
+    document.getElementById('team-filter').value = 'ALL';
     document.getElementById('assessment-filter').value = 'ALL';
     searchInput.value = '';
     syncInputsFromDateMode();
@@ -953,7 +1090,8 @@ function setupActions() {
 }
 
 async function copyActiveTable() {
-  const panel = document.querySelector('[role="tabpanel"]:not([hidden])');
+  const ws = document.getElementById(state.viewMode === 'sub' ? 'sub-workspace' : 'main-workspace');
+  const panel = ws?.querySelector('[role="tabpanel"]:not([hidden])');
   const table = panel?.querySelector('table.wide-table') || panel?.querySelector('table');
   if (!table) return showToast('No table to copy.');
   const lines = [...table.rows].filter((r) => !r.hidden).map((r) => [...r.cells].map((c) => c.textContent.trim()).join('\t'));
@@ -966,17 +1104,449 @@ async function copyActiveTable() {
 }
 
 function exportCsv() {
-  if (!state.filteredTasks.length) return showToast('No tasks to export.');
-  const cols = ['Key', 'Summary', 'Status', 'Assessment', 'ClientTAG', 'Client', 'Company', 'HDR', 'Basic', 'Labels', 'Created', 'Deadline'];
+  const isSub = state.viewMode === 'sub';
+  const rows = isSub ? state.filteredSubTasks : state.filteredTasks;
+  if (!rows.length) return showToast('No tasks to export.');
+  const cols = isSub
+    ? ['Key', 'ParentKey', 'Summary', 'Status', 'Assessment', 'Team', 'Operator', 'QC', 'Assignee', 'ClientTAG', 'Client', 'Labels', 'Created']
+    : ['Key', 'Summary', 'Status', 'Assessment', 'ClientTAG', 'Client', 'Company', 'HDR', 'Basic', 'Labels', 'Created', 'Deadline'];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const lines = [cols.join(','), ...state.filteredTasks.map((t) => cols.map((c) => esc(t[c])).join(','))];
+  const lines = [cols.join(','), ...rows.map((t) => cols.map((c) => esc(t[c])).join(','))];
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `ai22_jira_followup_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `ai22_${isSub ? 'subtasks' : 'maintasks'}_${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(a.href);
-  showToast(`Exported ${state.filteredTasks.length} tasks to CSV.`);
+  showToast(`Exported ${rows.length} ${isSub ? 'sub-tasks' : 'tasks'} to CSV.`);
+}
+
+/* ---------------- SUB-TASK WORKSPACE (5 TABS) ---------------- */
+function setupSubTabControls() {
+  for (const btn of document.querySelectorAll('[data-sub-t1-kpi]')) {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.subT1Kpi;
+      if (val === 'all') { state.subT1CardFilter = null; state.subT1TeamFilter = null; }
+      else { state.subT1CardFilter = state.subT1CardFilter === val ? null : val; }
+      renderSubTab1();
+    });
+  }
+  for (const btn of document.querySelectorAll('[data-sub-op-role]')) {
+    btn.addEventListener('click', () => {
+      state.subT2RoleFilter = btn.dataset.subOpRole;
+      state.subT2OpFilter = null;
+      updatePressed('[data-sub-op-role]', state.subT2RoleFilter, 'subOpRole');
+      renderSubTab2();
+    });
+  }
+  for (const btn of document.querySelectorAll('[data-sub-qc-role]')) {
+    btn.addEventListener('click', () => {
+      state.subT3RoleFilter = btn.dataset.subQcRole;
+      state.subT3QcFilter = null;
+      updatePressed('[data-sub-qc-role]', state.subT3RoleFilter, 'subQcRole');
+      renderSubTab3();
+    });
+  }
+  document.getElementById('sub-t4-op-select').addEventListener('change', (e) => {
+    state.subT4OpSelect = e.target.value;
+    state.subT4RowFilter = null;
+    renderSubTab4();
+  });
+  document.getElementById('sub-t4-label-search').addEventListener('input', (e) => {
+    state.subT4LabelSearch = e.target.value;
+    state.subT4RowFilter = null;
+    renderSubTab4();
+  });
+  document.getElementById('sub-t5-qc-select').addEventListener('change', (e) => {
+    state.subT5QcSelect = e.target.value;
+    state.subT5RowFilter = null;
+    renderSubTab5();
+  });
+  document.getElementById('sub-t5-label-search').addEventListener('input', (e) => {
+    state.subT5LabelSearch = e.target.value;
+    state.subT5RowFilter = null;
+    renderSubTab5();
+  });
+}
+
+function getPersonRoleBadges(name) {
+  const s = String(name || '');
+  let html = '';
+  if (/\bTL\b/i.test(s)) html += '<span class="role-badge tl">TL</span>';
+  if (/\bQS\b/i.test(s)) html += '<span class="role-badge qs">QS</span>';
+  return html;
+}
+
+function matchesRoleFilter(name, roleFilter) {
+  if (roleFilter === 'ALL') return true;
+  const s = String(name || '');
+  const isTl = /\bTL\b/i.test(s);
+  const isQs = /\bQS\b/i.test(s);
+  if (roleFilter === 'TL') return isTl;
+  if (roleFilter === 'QS') return isQs;
+  if (roleFilter === 'OP') return !isTl && !isQs;
+  return true;
+}
+
+function renderRatePill(dev, total) {
+  const pct = total ? (dev / total) * 100 : 0;
+  const cls = pct <= 5 ? 'low' : pct <= 15 ? 'mid' : '';
+  return `<span class="rate-pill ${cls}">${pct.toFixed(1)}%</span>`;
+}
+
+function topLabelsText(labelCounts, limit = 3) {
+  return [...labelCounts.entries()]
+    .filter(([lbl]) => lbl !== 'No Label')
+    .sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0]))
+    .slice(0, limit)
+    .map(([lbl, cnt]) => `${lbl} (${cnt})`)
+    .join(', ') || 'No Label';
+}
+
+function aggregateSubByPerson(list, fieldKey) {
+  const map = new Map();
+  for (const t of list) {
+    const name = t[fieldKey] || 'Unassigned';
+    if (!map.has(name)) {
+      map.set(name, { name, team: t.Team || 'Unassigned', total: 0, dev: 0, devLabels: new Map(), allLabels: new Map() });
+    }
+    const entry = map.get(name);
+    entry.total++;
+    const dev = isDeviation(t);
+    if (dev) entry.dev++;
+    for (const lbl of t.LabelList) {
+      entry.allLabels.set(lbl, (entry.allLabels.get(lbl) || 0) + 1);
+      if (dev) entry.devLabels.set(lbl, (entry.devLabels.get(lbl) || 0) + 1);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.dev - a.dev || b.total - a.total || collator.compare(a.name, b.name));
+}
+
+function renderSubTab1() {
+  const list = state.filteredSubTasks;
+  const devList = list.filter(isDeviation);
+  const rate = list.length ? ((devList.length / list.length) * 100).toFixed(1) : '0.0';
+
+  document.getElementById('sub-t1-total').textContent = list.length.toLocaleString();
+  document.getElementById('sub-t1-deviations').textContent = devList.length.toLocaleString();
+  document.getElementById('sub-t1-rate-meta').textContent = `${rate}% deviation rate · Click to filter`;
+
+  const teamMap = new Map();
+  const devLabelMap = new Map();
+  for (const t of list) {
+    const tm = t.Team || 'Unassigned';
+    if (!teamMap.has(tm)) teamMap.set(tm, { team: tm, total: 0, dev: 0, devLabels: new Map() });
+    const entry = teamMap.get(tm);
+    entry.total++;
+    const dev = isDeviation(t);
+    if (dev) {
+      entry.dev++;
+      for (const lbl of t.LabelList) {
+        if (lbl !== 'No Label') {
+          entry.devLabels.set(lbl, (entry.devLabels.get(lbl) || 0) + 1);
+          devLabelMap.set(lbl, (devLabelMap.get(lbl) || 0) + 1);
+        }
+      }
+    }
+  }
+
+  const teamRows = [...teamMap.values()].sort((a, b) => {
+    const ia = TEAM_ORDER.indexOf(a.team);
+    const ib = TEAM_ORDER.indexOf(b.team);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return b.dev - a.dev;
+  });
+
+  const topTeam = [...teamRows].sort((a, b) => b.dev - a.dev)[0];
+  document.getElementById('sub-t1-top-team').textContent = topTeam ? topTeam.team : '-';
+  document.getElementById('sub-t1-top-team-meta').textContent = topTeam
+    ? `${topTeam.dev} dev / ${topTeam.total} (${topTeam.total ? ((topTeam.dev / topTeam.total) * 100).toFixed(1) : 0}%)`
+    : 'No data';
+
+  const topLbl = [...devLabelMap.entries()].sort((a, b) => b[1] - a[1])[0];
+  document.getElementById('sub-t1-top-label').textContent = topLbl ? topLbl[0] : '-';
+  document.getElementById('sub-t1-top-label-meta').textContent = topLbl ? `${topLbl[1]} deviation sub-tasks` : 'No deviation labels';
+
+  const leftEl = document.getElementById('sub-t1-teams-container');
+  const tbodyRows = teamRows.map((r) => {
+    const selected = state.subT1TeamFilter === r.team ? 'selected-row' : '';
+    const topLbls = topLabelsText(r.devLabels, 3);
+    return `<tr class="${selected}" data-team="${escapeHtml(r.team)}">
+      <td><span class="team-pill">${escapeHtml(r.team)}</span></td>
+      <td>${r.total.toLocaleString()}</td>
+      <td>${r.dev.toLocaleString()}</td>
+      <td>${renderRatePill(r.dev, r.total)}</td>
+      <td class="wrap-cell">${escapeHtml(topLbls)}</td>
+    </tr>`;
+  }).join('');
+
+  leftEl.innerHTML = `<div class="table-wrapper"><table class="m3-table">
+    <thead><tr><th>Team</th><th>Total</th><th>Dev</th><th>Rate</th><th>Top Dev Labels</th></tr></thead>
+    <tbody>${tbodyRows || '<tr><td colspan="5">No sub-tasks in range</td></tr>'}</tbody>
+    <tfoot><tr><td>Total</td><td>${list.length.toLocaleString()}</td><td>${devList.length.toLocaleString()}</td><td>${renderRatePill(devList.length, list.length)}</td><td></td></tr></tfoot>
+  </table></div>`;
+
+  for (const tr of leftEl.querySelectorAll('tbody tr[data-team]')) {
+    tr.addEventListener('click', () => {
+      const tm = tr.dataset.team;
+      state.subT1TeamFilter = state.subT1TeamFilter === tm ? null : tm;
+      renderSubTab1();
+    });
+  }
+
+  let detailed = state.subT1CardFilter === 'deviations' ? devList : list;
+  if (state.subT1TeamFilter) detailed = detailed.filter((t) => t.Team === state.subT1TeamFilter);
+
+  const hints = [];
+  if (state.subT1CardFilter === 'deviations') hints.push('Deviations only');
+  if (state.subT1TeamFilter) hints.push(`Team: ${state.subT1TeamFilter}`);
+  document.getElementById('sub-t1-filter-status').textContent = hints.length ? `Active: ${hints.join(' · ')}` : '';
+
+  renderSubTasksTable('sub-t1-tasks-container', detailed, 'sub-t1-right-count');
+}
+
+function renderSubTab2() {
+  const list = state.filteredSubTasks.filter((t) => matchesRoleFilter(t.Operator, state.subT2RoleFilter));
+  const rows = aggregateSubByPerson(list, 'Operator');
+  const leftEl = document.getElementById('sub-t2-ops-container');
+
+  leftEl.innerHTML = `<div class="table-wrapper"><table class="m3-table">
+    <thead><tr><th>Responsible Operator</th><th>Team</th><th>Total</th><th>Dev</th><th>Rate</th><th>Top Relevant Labels</th></tr></thead>
+    <tbody>${rows.map((r) => {
+      const sel = state.subT2OpFilter === r.name ? 'selected-row' : '';
+      const lbls = topLabelsText(r.devLabels.size ? r.devLabels : r.allLabels, 3);
+      return `<tr class="${sel}" data-person="${escapeHtml(r.name)}">
+        <td><strong>${escapeHtml(r.name)}</strong>${getPersonRoleBadges(r.name)}</td>
+        <td><span class="team-pill">${escapeHtml(r.team)}</span></td>
+        <td>${r.total.toLocaleString()}</td>
+        <td>${r.dev.toLocaleString()}</td>
+        <td>${renderRatePill(r.dev, r.total)}</td>
+        <td class="wrap-cell">${escapeHtml(lbls)}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="6">No operators found</td></tr>'}</tbody>
+  </table></div>`;
+
+  for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
+    tr.addEventListener('click', () => {
+      const p = tr.dataset.person;
+      state.subT2OpFilter = state.subT2OpFilter === p ? null : p;
+      renderSubTab2();
+    });
+  }
+
+  const detailed = state.subT2OpFilter ? list.filter((t) => t.Operator === state.subT2OpFilter) : list;
+  document.getElementById('sub-t2-filter-status').textContent = state.subT2OpFilter ? `Operator: ${state.subT2OpFilter}` : '';
+  renderSubTasksTable('sub-t2-tasks-container', detailed, 'sub-t2-right-count');
+}
+
+function renderSubTab3() {
+  const list = state.filteredSubTasks.filter((t) => matchesRoleFilter(t.QC, state.subT3RoleFilter));
+  const rows = aggregateSubByPerson(list, 'QC');
+  const leftEl = document.getElementById('sub-t3-qc-container');
+
+  leftEl.innerHTML = `<div class="table-wrapper"><table class="m3-table">
+    <thead><tr><th>Quality Controller</th><th>Team</th><th>Checked</th><th>Dev</th><th>Rate</th><th>Top Relevant Labels</th></tr></thead>
+    <tbody>${rows.map((r) => {
+      const sel = state.subT3QcFilter === r.name ? 'selected-row' : '';
+      const lbls = topLabelsText(r.devLabels.size ? r.devLabels : r.allLabels, 3);
+      return `<tr class="${sel}" data-person="${escapeHtml(r.name)}">
+        <td><strong>${escapeHtml(r.name)}</strong>${getPersonRoleBadges(r.name)}</td>
+        <td><span class="team-pill">${escapeHtml(r.team)}</span></td>
+        <td>${r.total.toLocaleString()}</td>
+        <td>${r.dev.toLocaleString()}</td>
+        <td>${renderRatePill(r.dev, r.total)}</td>
+        <td class="wrap-cell">${escapeHtml(lbls)}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="6">No quality controllers found</td></tr>'}</tbody>
+  </table></div>`;
+
+  for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
+    tr.addEventListener('click', () => {
+      const p = tr.dataset.person;
+      state.subT3QcFilter = state.subT3QcFilter === p ? null : p;
+      renderSubTab3();
+    });
+  }
+
+  const detailed = state.subT3QcFilter ? list.filter((t) => t.QC === state.subT3QcFilter) : list;
+  document.getElementById('sub-t3-filter-status').textContent = state.subT3QcFilter ? `QC: ${state.subT3QcFilter}` : '';
+  renderSubTasksTable('sub-t3-tasks-container', detailed, 'sub-t3-right-count');
+}
+
+function renderPersonLabelBreakdown({
+  list,
+  personField,
+  personColLabel,
+  selectId,
+  selectedPerson,
+  labelSearch,
+  rowFilter,
+  summaryId,
+  tasksId,
+  countId,
+  statusId,
+  onSelectPerson,
+  onSelectRow,
+}) {
+  const selectEl = document.getElementById(selectId);
+  const peopleSet = new Set(list.map((t) => t[personField] || 'Unassigned'));
+  const sortedPeople = [...peopleSet].sort((a, b) => collator.compare(a, b));
+  selectEl.replaceChildren(
+    new Option(`All ${personColLabel}s`, 'ALL'),
+    ...sortedPeople.map((p) => new Option(p, p))
+  );
+  if ([...selectEl.options].some((o) => o.value === selectedPerson)) {
+    selectEl.value = selectedPerson;
+  } else {
+    selectEl.value = 'ALL';
+    onSelectPerson('ALL');
+  }
+
+  const activePerson = selectEl.value;
+  const word = labelSearch.trim().toLowerCase();
+  const comboMap = new Map();
+
+  for (const t of list) {
+    const person = t[personField] || 'Unassigned';
+    if (activePerson !== 'ALL' && person !== activePerson) continue;
+    const dev = isDeviation(t);
+    for (const lbl of t.LabelList) {
+      if (word && !lbl.toLowerCase().includes(word)) continue;
+      const k = `${person}|||${lbl}`;
+      if (!comboMap.has(k)) comboMap.set(k, { person, team: t.Team, label: lbl, total: 0, dev: 0 });
+      const entry = comboMap.get(k);
+      entry.total++;
+      if (dev) entry.dev++;
+    }
+  }
+
+  const rows = [...comboMap.values()].sort((a, b) => b.dev - a.dev || b.total - a.total || collator.compare(a.label, b.label));
+  const leftEl = document.getElementById(summaryId);
+  leftEl.innerHTML = `<div class="table-wrapper"><table class="m3-table">
+    <thead><tr><th>${escapeHtml(personColLabel)}</th><th>Label</th><th>Total</th><th>Dev</th><th>Rate</th></tr></thead>
+    <tbody>${rows.slice(0, 250).map((r) => {
+      const sel = rowFilter && rowFilter.person === r.person && rowFilter.label === r.label ? 'selected-row' : '';
+      return `<tr class="${sel}" data-person="${escapeHtml(r.person)}" data-label="${escapeHtml(r.label)}">
+        <td><strong>${escapeHtml(r.person)}</strong>${getPersonRoleBadges(r.person)}</td>
+        <td><span class="team-pill">${escapeHtml(r.label)}</span></td>
+        <td>${r.total.toLocaleString()}</td>
+        <td>${r.dev.toLocaleString()}</td>
+        <td>${renderRatePill(r.dev, r.total)}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="5">No matching label records</td></tr>'}</tbody>
+  </table></div>`;
+
+  for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
+    tr.addEventListener('click', () => {
+      const next = { person: tr.dataset.person, label: tr.dataset.label };
+      const same = rowFilter && rowFilter.person === next.person && rowFilter.label === next.label;
+      onSelectRow(same ? null : next);
+    });
+  }
+
+  const detailed = list.filter((t) => {
+    const person = t[personField] || 'Unassigned';
+    if (activePerson !== 'ALL' && person !== activePerson) return false;
+    if (word && !t.LabelList.some((l) => l.toLowerCase().includes(word))) return false;
+    if (rowFilter && (person !== rowFilter.person || !t.LabelList.includes(rowFilter.label))) return false;
+    return true;
+  });
+
+  document.getElementById(statusId).textContent = rowFilter
+    ? `${rowFilter.person} · Label: ${rowFilter.label}`
+    : '';
+  renderSubTasksTable(tasksId, detailed, countId);
+}
+
+function renderSubTab4() {
+  renderPersonLabelBreakdown({
+    list: state.filteredSubTasks,
+    personField: 'Operator',
+    personColLabel: 'Responsible Operator',
+    selectId: 'sub-t4-op-select',
+    selectedPerson: state.subT4OpSelect,
+    labelSearch: state.subT4LabelSearch,
+    rowFilter: state.subT4RowFilter,
+    summaryId: 'sub-t4-summary-container',
+    tasksId: 'sub-t4-tasks-container',
+    countId: 'sub-t4-right-count',
+    statusId: 'sub-t4-filter-status',
+    onSelectPerson: (v) => { state.subT4OpSelect = v; },
+    onSelectRow: (v) => { state.subT4RowFilter = v; renderSubTab4(); },
+  });
+}
+
+function renderSubTab5() {
+  renderPersonLabelBreakdown({
+    list: state.filteredSubTasks,
+    personField: 'QC',
+    personColLabel: 'Quality Controller',
+    selectId: 'sub-t5-qc-select',
+    selectedPerson: state.subT5QcSelect,
+    labelSearch: state.subT5LabelSearch,
+    rowFilter: state.subT5RowFilter,
+    summaryId: 'sub-t5-summary-container',
+    tasksId: 'sub-t5-tasks-container',
+    countId: 'sub-t5-right-count',
+    statusId: 'sub-t5-filter-status',
+    onSelectPerson: (v) => { state.subT5QcSelect = v; },
+    onSelectRow: (v) => { state.subT5RowFilter = v; renderSubTab5(); },
+  });
+}
+
+function renderSubTasksTable(containerId, tasks, countId) {
+  const el = document.getElementById(containerId);
+  const maxShow = 250;
+  const shown = tasks.slice(0, maxShow);
+  if (countId) {
+    document.getElementById(countId).textContent = tasks.length > maxShow
+      ? `${tasks.length.toLocaleString()} sub-tasks (showing ${maxShow})`
+      : `${tasks.length.toLocaleString()} sub-tasks`;
+  }
+
+  const rowsHtml = shown.map((t) => {
+    const done = isDoneStatus(t.Status);
+    const pillClass = done ? 'status-pill done' : 'status-pill active';
+    const createdShort = t.CreatedOslo ? t.CreatedOslo.slice(0, 16) : '';
+    const parentLink = t.ParentKey
+      ? `<a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.ParentKey)}" target="_blank" rel="noopener">${escapeHtml(t.ParentKey)}</a>`
+      : '-';
+
+    return `<tr class="task-row" data-key="${escapeHtml(t.Key)}">
+      <td data-label="Created Date">${escapeHtml(createdShort)}</td>
+      <td data-label="Key"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
+      <td data-label="Parent">${parentLink}</td>
+      <td data-label="Summary" class="wrap-cell">${escapeHtml(t.Summary)}</td>
+      <td data-label="Labels" class="wrap-cell">${escapeHtml(t.Labels)}</td>
+      <td data-label="Status"><span class="${pillClass}">${escapeHtml(t.Status)}</span></td>
+      <td data-label="Assessment Point" class="wrap-cell">${escapeHtml(t.Assessment)}</td>
+      <td data-label="Team"><span class="team-pill">${escapeHtml(t.Team)}</span></td>
+      <td data-label="Responsible Operator" class="wrap-cell">${escapeHtml(t.Operator)}${getPersonRoleBadges(t.Operator)}</td>
+      <td data-label="Quality Controller" class="wrap-cell">${escapeHtml(t.QC)}${getPersonRoleBadges(t.QC)}</td>
+      <td data-label="Client">${escapeHtml(t.Client_Combined)}</td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = `<div class="table-wrapper"><table class="m3-table wide-table">
+    <thead>
+      <tr>
+        <th>Created Date</th>
+        <th>Key</th>
+        <th>Parent</th>
+        <th>Summary</th>
+        <th>Labels</th>
+        <th>Status</th>
+        <th>Assessment Point</th>
+        <th>Team</th>
+        <th>Responsible Operator</th>
+        <th>Quality Controller</th>
+        <th>Client</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml || '<tr><td colspan="11">No matching sub-tasks</td></tr>'}</tbody>
+  </table></div>`;
 }
 
 function formatDateForJql(date, isStart) {
