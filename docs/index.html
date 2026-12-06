@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261206-7">
+  <link rel="stylesheet" href="styles.css?v=20261206-8">
 </head>
 <body>
   <!-- 1. Global Header Bar -->
@@ -371,7 +371,7 @@
     <section class="m3-tabs-shell" id="sub-workspace" hidden>
       <div class="m3-tablist" role="tablist" aria-label="Sub-task analyzer tabs">
         <button type="button" role="tab" id="sub-tab-teams" aria-selected="true">Tab 1: Team Overview</button>
-        <button type="button" role="tab" id="sub-tab-operators" aria-selected="false">Tab 2: Responsible Operators</button>
+        <button type="button" role="tab" id="sub-tab-operators" aria-selected="false">Tab 2: Responsible Operator / Deviation</button>
         <button type="button" role="tab" id="sub-tab-qc" aria-selected="false">Tab 3: Quality Controllers</button>
         <button type="button" role="tab" id="sub-tab-op-labels" aria-selected="false">Tab 4: Operator Label Breakdown</button>
         <button type="button" role="tab" id="sub-tab-qc-labels" aria-selected="false">Tab 5: QS / QC Label Breakdown</button>
@@ -495,81 +495,81 @@
         </div>
       </div>
 
-      <!-- SUB TAB 4: Operator Label Breakdown -->
+      <!-- SUB TAB 4: Operator Label Breakdown (CPP < 0 only) -->
       <div role="tabpanel" id="sub-panel-op-labels" aria-labelledby="sub-tab-op-labels" hidden="until-found">
         <div class="panel-surface">
           <div class="info-banner">
-            <strong>Operator Label Breakdown:</strong> Explodes labels per Responsible Operator to show which labels drive their deviations. Click any row to inspect matching sub-tasks.
+            <strong>Operator Label Breakdown (CPP &lt; 0 only):</strong> Click any label on the left to see which Responsible Operators received it and how many times. Click any operator row to expand/collapse their tasks.
           </div>
 
           <div class="sub-toolbar">
             <div class="filter-item">
-              <label for="sub-t4-op-select">Responsible Operator:</label>
-              <select id="sub-t4-op-select" class="m3-select">
-                <option value="ALL">All Operators</option>
-              </select>
+              <label for="sub-t4-label-word">Search Label Word:</label>
+              <input type="search" id="sub-t4-label-word" class="m3-input-sm" placeholder="e.g. HDR, ColorCast...">
             </div>
             <div class="filter-item">
-              <label for="sub-t4-label-search">Search Label:</label>
-              <input type="search" id="sub-t4-label-search" class="m3-input-sm" placeholder="e.g. HDR, LostDetail...">
+              <label for="sub-t4-label-select">Select Label:</label>
+              <select id="sub-t4-label-select" class="m3-select">
+                <option value="ALL">All Deviation Labels</option>
+              </select>
             </div>
             <span class="active-hint" id="sub-t4-filter-status"></span>
           </div>
 
-          <div class="splitter-grid splitter-40-60">
+          <div class="splitter-grid splitter-34-66">
             <div class="m3-card pane-card">
               <div class="card-header">
-                <h2>Operator × Label Breakdown</h2>
+                <h2>Label Frequency Summary (CPP &lt; 0)</h2>
                 <span class="card-hint">Click row to filter</span>
               </div>
-              <div id="sub-t4-summary-container"></div>
+              <div id="sub-t4-labels-container"></div>
             </div>
             <div class="m3-card pane-card">
               <div class="card-header">
-                <h2>Matching Sub-Tasks</h2>
-                <span class="card-hint" id="sub-t4-right-count">0 sub-tasks</span>
+                <h2>Responsible Operators Matching Label</h2>
+                <span class="card-hint" id="sub-t4-right-count">0 operators · Click row to expand tasks</span>
               </div>
-              <div id="sub-t4-tasks-container"></div>
+              <div id="sub-t4-ops-container"></div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- SUB TAB 5: QS / QC Label Breakdown -->
+      <!-- SUB TAB 5: QS / QC Label Breakdown (CPP < 0 only) -->
       <div role="tabpanel" id="sub-panel-qc-labels" aria-labelledby="sub-tab-qc-labels" hidden="until-found">
         <div class="panel-surface">
           <div class="info-banner">
-            <strong>QS / QC Label Breakdown:</strong> Explodes labels per Quality Controller to show which labels appear most on deviations they checked. Click any row to inspect matching sub-tasks.
+            <strong>QS / QC Label Breakdown (CPP &lt; 0 only):</strong> Click any label on the left to see which Quality Controllers checked it and how many times. Click any QS / QC row to expand/collapse their tasks.
           </div>
 
           <div class="sub-toolbar">
             <div class="filter-item">
-              <label for="sub-t5-qc-select">Quality Controller:</label>
-              <select id="sub-t5-qc-select" class="m3-select">
-                <option value="ALL">All Quality Controllers</option>
-              </select>
+              <label for="sub-t5-label-word">Search Label Word:</label>
+              <input type="search" id="sub-t5-label-word" class="m3-input-sm" placeholder="e.g. HDR, ColorCast...">
             </div>
             <div class="filter-item">
-              <label for="sub-t5-label-search">Search Label:</label>
-              <input type="search" id="sub-t5-label-search" class="m3-input-sm" placeholder="e.g. HDR, LostDetail...">
+              <label for="sub-t5-label-select">Select Label:</label>
+              <select id="sub-t5-label-select" class="m3-select">
+                <option value="ALL">All Deviation Labels</option>
+              </select>
             </div>
             <span class="active-hint" id="sub-t5-filter-status"></span>
           </div>
 
-          <div class="splitter-grid splitter-40-60">
+          <div class="splitter-grid splitter-34-66">
             <div class="m3-card pane-card">
               <div class="card-header">
-                <h2>QS / QC × Label Breakdown</h2>
+                <h2>Label Frequency Summary (CPP &lt; 0)</h2>
                 <span class="card-hint">Click row to filter</span>
               </div>
-              <div id="sub-t5-summary-container"></div>
+              <div id="sub-t5-labels-container"></div>
             </div>
             <div class="m3-card pane-card">
               <div class="card-header">
-                <h2>Matching Sub-Tasks</h2>
-                <span class="card-hint" id="sub-t5-right-count">0 sub-tasks</span>
+                <h2>Quality Controllers Matching Label</h2>
+                <span class="card-hint" id="sub-t5-right-count">0 quality controllers · Click row to expand tasks</span>
               </div>
-              <div id="sub-t5-tasks-container"></div>
+              <div id="sub-t5-qc-container"></div>
             </div>
           </div>
         </div>
@@ -666,6 +666,6 @@
 
   <div id="toast" class="m3-snackbar" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js?v=20261206-7"></script>
+  <script src="app.js?v=20261206-8"></script>
 </body>
 </html>
