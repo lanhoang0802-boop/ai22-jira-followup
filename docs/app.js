@@ -90,7 +90,6 @@ async function initializeData() {
 function loadDemoData() {
   state.allTasks = DEMO_TASKS.map(normalizeTask);
   state.allSubTasks = DEMO_SUB_TASKS.map(normalizeSubTask);
-  document.getElementById('mode-sub-count').textContent = state.allSubTasks.length.toLocaleString();
   updateConnectionBadge('Demo Data · Connect Apps Script in Settings', false);
   populateAssessmentCombo();
   applyGlobalFilters();
@@ -202,8 +201,9 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
       throw new Error(data.error || 'Apps Script error.');
     }
     state.allTasks = (data.tasks || []).map(normalizeTask);
-    state.allSubTasks = (data.subTasks || []).map(normalizeSubTask);
-    document.getElementById('mode-sub-count').textContent = state.allSubTasks.length.toLocaleString();
+    state.allSubTasks = (data.subTasks || [])
+      .filter((r) => String(r.Key || '').trim().startsWith('IN-'))
+      .map(normalizeSubTask);
     const syncLabel = data.lastSync ? `Last Sync: ${new Date(data.lastSync).toLocaleString()}` : 'Connected';
     updateConnectionBadge(
       `${syncLabel} · ${state.allTasks.length.toLocaleString()} main · ${state.allSubTasks.length.toLocaleString()} sub-tasks`,
@@ -864,6 +864,20 @@ function renderTaskDetailTable(containerId, tableId, rows, cols) {
 
   table.append(thead, tbody);
 
+  attachTableSort(table, true);
+
+  wrap.appendChild(table);
+  document.getElementById(containerId).replaceChildren(wrap);
+}
+
+function sortableTh(label, type = 'text') {
+  return `<th scope="col" data-type="${type}"><button type="button" class="sort-hdr-btn" data-sort="1" aria-description="Sortable"><span>${escapeHtml(label)}</span><span class="sort-indicator" aria-hidden="true"></span></button></th>`;
+}
+
+function attachTableSort(table, hasDetailRows = false) {
+  const tbody = table.tBodies[0];
+  if (!tbody || !table.tHead) return;
+
   const handleSort = (button) => {
     const th = button.closest('th');
     const nextDir = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
@@ -872,29 +886,33 @@ function renderTaskDetailTable(containerId, tableId, rows, cols) {
 
     const pairs = [];
     const bodyRows = [...tbody.rows];
-    for (let i = 0; i < bodyRows.length; i += 2) pairs.push([bodyRows[i], bodyRows[i + 1]]);
+    if (hasDetailRows) {
+      for (let i = 0; i < bodyRows.length; i += 2) pairs.push([bodyRows[i], bodyRows[i + 1]]);
+    } else {
+      for (let i = 0; i < bodyRows.length; i++) pairs.push([bodyRows[i], null]);
+    }
 
     const idx = th.cellIndex;
-    const type = th.dataset.type;
+    const type = th.dataset.type || 'text';
     const factor = nextDir === 'ascending' ? 1 : -1;
-    const val = (row) => row.cells[idx].dataset.value ?? row.cells[idx].textContent.trim();
+    const val = (row) => row.cells[idx]?.dataset.value ?? row.cells[idx]?.textContent.trim() ?? '';
 
     pairs.sort((a, b) => factor * (type === 'number' ? Number(val(a[0])) - Number(val(b[0])) : collator.compare(val(a[0]), val(b[0]))));
 
     const move = typeof tbody.moveBefore === 'function' ? (n) => tbody.moveBefore(n, null) : (n) => tbody.appendChild(n);
     for (const [m, d] of pairs) { move(m); if (d) move(d); }
-    document.getElementById('sr-status').textContent = `Sorted by ${button.textContent.trim()}, ${nextDir}`;
+    const sr = document.getElementById('sr-status');
+    if (sr) sr.textContent = `Sorted by ${button.textContent.trim()}, ${nextDir}`;
   };
 
   table.addEventListener('command', (e) => { if (e.command === '--sort') handleSort(e.source); });
-  if (!('commandForElement' in HTMLButtonElement.prototype)) {
-    for (const b of table.tHead.querySelectorAll('button[command="--sort"]')) {
+  for (const b of table.tHead.querySelectorAll('button[data-sort], button[command="--sort"]')) {
+    if (b.dataset.sortWired) continue;
+    b.dataset.sortWired = '1';
+    if (b.dataset.sort || !('commandForElement' in HTMLButtonElement.prototype)) {
       b.addEventListener('click', () => handleSort(b));
     }
   }
-
-  wrap.appendChild(table);
-  document.getElementById(containerId).replaceChildren(wrap);
 }
 
 /* ---------------- Controls & Wiring ---------------- */
@@ -1360,21 +1378,21 @@ function renderSubTab1() {
   const leftEl = document.getElementById('sub-t1-teams-container');
   const tbodyRows = teamRows.map((r) => {
     const selected = state.subT1TeamFilter === r.team ? 'selected-row' : '';
-    const topLbls = topLabelsText(r.devLabels, 3);
+    const pct = r.total ? ((r.dev / r.total) * 100).toFixed(1) : '0.0';
     return `<tr class="${selected}" data-team="${escapeHtml(r.team)}">
       <td><span class="team-pill">${escapeHtml(r.team)}</span></td>
-      <td>${r.total.toLocaleString()}</td>
-      <td>${r.dev.toLocaleString()}</td>
-      <td>${renderRatePill(r.dev, r.total)}</td>
-      <td class="wrap-cell">${escapeHtml(topLbls)}</td>
+      <td data-value="${r.total}">${r.total.toLocaleString()}</td>
+      <td data-value="${r.dev}">${r.dev.toLocaleString()}</td>
+      <td data-value="${pct}">${renderRatePill(r.dev, r.total)}</td>
     </tr>`;
   }).join('');
 
   leftEl.innerHTML = `<div class="table-wrapper"><table class="m3-table">
-    <thead><tr><th>Team</th><th>Total</th><th>Dev</th><th>Rate</th><th>Top Dev Labels</th></tr></thead>
-    <tbody>${tbodyRows || '<tr><td colspan="5">No sub-tasks in range</td></tr>'}</tbody>
-    <tfoot><tr><td>Total</td><td>${list.length.toLocaleString()}</td><td>${devList.length.toLocaleString()}</td><td>${renderRatePill(devList.length, list.length)}</td><td></td></tr></tfoot>
+    <thead><tr>${sortableTh('Team')}${sortableTh('Total', 'number')}${sortableTh('Dev', 'number')}${sortableTh('Rate', 'number')}</tr></thead>
+    <tbody>${tbodyRows || '<tr><td colspan="4">No sub-tasks in range</td></tr>'}</tbody>
+    <tfoot><tr><td>Total</td><td>${list.length.toLocaleString()}</td><td>${devList.length.toLocaleString()}</td><td>${renderRatePill(devList.length, list.length)}</td></tr></tfoot>
   </table></div>`;
+  attachTableSort(leftEl.querySelector('table'), false);
 
   for (const tr of leftEl.querySelectorAll('tbody tr[data-team]')) {
     tr.addEventListener('click', () => {
@@ -1401,20 +1419,22 @@ function renderSubTab2() {
   const leftEl = document.getElementById('sub-t2-ops-container');
 
   leftEl.innerHTML = `<div class="table-wrapper"><table class="m3-table">
-    <thead><tr><th>Responsible Operator</th><th>Team</th><th>Total</th><th>Dev</th><th>Rate</th><th>Top Relevant Labels</th></tr></thead>
+    <thead><tr>${sortableTh('Responsible Operator')}${sortableTh('Team')}${sortableTh('Total', 'number')}${sortableTh('Dev', 'number')}${sortableTh('Rate', 'number')}${sortableTh('Top Relevant Labels')}</tr></thead>
     <tbody>${rows.map((r) => {
       const sel = state.subT2OpFilter === r.name ? 'selected-row' : '';
+      const pct = r.total ? ((r.dev / r.total) * 100).toFixed(1) : '0.0';
       const lbls = topLabelsText(r.devLabels.size ? r.devLabels : r.allLabels, 3);
       return `<tr class="${sel}" data-person="${escapeHtml(r.name)}">
-        <td><strong>${escapeHtml(r.name)}</strong>${getPersonRoleBadges(r.name)}</td>
-        <td><span class="team-pill">${escapeHtml(r.team)}</span></td>
-        <td>${r.total.toLocaleString()}</td>
-        <td>${r.dev.toLocaleString()}</td>
-        <td>${renderRatePill(r.dev, r.total)}</td>
+        <td data-value="${escapeHtml(r.name)}"><strong>${escapeHtml(r.name)}</strong>${getPersonRoleBadges(r.name)}</td>
+        <td data-value="${escapeHtml(r.team)}"><span class="team-pill">${escapeHtml(r.team)}</span></td>
+        <td data-value="${r.total}">${r.total.toLocaleString()}</td>
+        <td data-value="${r.dev}">${r.dev.toLocaleString()}</td>
+        <td data-value="${pct}">${renderRatePill(r.dev, r.total)}</td>
         <td class="wrap-cell">${escapeHtml(lbls)}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="6">No operators found</td></tr>'}</tbody>
   </table></div>`;
+  attachTableSort(leftEl.querySelector('table'), false);
 
   for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
     tr.addEventListener('click', () => {
@@ -1435,20 +1455,22 @@ function renderSubTab3() {
   const leftEl = document.getElementById('sub-t3-qc-container');
 
   leftEl.innerHTML = `<div class="table-wrapper"><table class="m3-table">
-    <thead><tr><th>Quality Controller</th><th>Team</th><th>Checked</th><th>Dev</th><th>Rate</th><th>Top Relevant Labels</th></tr></thead>
+    <thead><tr>${sortableTh('Quality Controller')}${sortableTh('Team')}${sortableTh('Checked', 'number')}${sortableTh('Dev', 'number')}${sortableTh('Rate', 'number')}${sortableTh('Top Relevant Labels')}</tr></thead>
     <tbody>${rows.map((r) => {
       const sel = state.subT3QcFilter === r.name ? 'selected-row' : '';
+      const pct = r.total ? ((r.dev / r.total) * 100).toFixed(1) : '0.0';
       const lbls = topLabelsText(r.devLabels.size ? r.devLabels : r.allLabels, 3);
       return `<tr class="${sel}" data-person="${escapeHtml(r.name)}">
-        <td><strong>${escapeHtml(r.name)}</strong>${getPersonRoleBadges(r.name)}</td>
-        <td><span class="team-pill">${escapeHtml(r.team)}</span></td>
-        <td>${r.total.toLocaleString()}</td>
-        <td>${r.dev.toLocaleString()}</td>
-        <td>${renderRatePill(r.dev, r.total)}</td>
+        <td data-value="${escapeHtml(r.name)}"><strong>${escapeHtml(r.name)}</strong>${getPersonRoleBadges(r.name)}</td>
+        <td data-value="${escapeHtml(r.team)}"><span class="team-pill">${escapeHtml(r.team)}</span></td>
+        <td data-value="${r.total}">${r.total.toLocaleString()}</td>
+        <td data-value="${r.dev}">${r.dev.toLocaleString()}</td>
+        <td data-value="${pct}">${renderRatePill(r.dev, r.total)}</td>
         <td class="wrap-cell">${escapeHtml(lbls)}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="6">No quality controllers found</td></tr>'}</tbody>
   </table></div>`;
+  attachTableSort(leftEl.querySelector('table'), false);
 
   for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
     tr.addEventListener('click', () => {
@@ -1513,18 +1535,20 @@ function renderPersonLabelBreakdown({
   const rows = [...comboMap.values()].sort((a, b) => b.dev - a.dev || b.total - a.total || collator.compare(a.label, b.label));
   const leftEl = document.getElementById(summaryId);
   leftEl.innerHTML = `<div class="table-wrapper"><table class="m3-table">
-    <thead><tr><th>${escapeHtml(personColLabel)}</th><th>Label</th><th>Total</th><th>Dev</th><th>Rate</th></tr></thead>
+    <thead><tr>${sortableTh(personColLabel)}${sortableTh('Label')}${sortableTh('Total', 'number')}${sortableTh('Dev', 'number')}${sortableTh('Rate', 'number')}</tr></thead>
     <tbody>${rows.slice(0, 250).map((r) => {
       const sel = rowFilter && rowFilter.person === r.person && rowFilter.label === r.label ? 'selected-row' : '';
+      const pct = r.total ? ((r.dev / r.total) * 100).toFixed(1) : '0.0';
       return `<tr class="${sel}" data-person="${escapeHtml(r.person)}" data-label="${escapeHtml(r.label)}">
-        <td><strong>${escapeHtml(r.person)}</strong>${getPersonRoleBadges(r.person)}</td>
-        <td><span class="team-pill">${escapeHtml(r.label)}</span></td>
-        <td>${r.total.toLocaleString()}</td>
-        <td>${r.dev.toLocaleString()}</td>
-        <td>${renderRatePill(r.dev, r.total)}</td>
+        <td data-value="${escapeHtml(r.person)}"><strong>${escapeHtml(r.person)}</strong>${getPersonRoleBadges(r.person)}</td>
+        <td data-value="${escapeHtml(r.label)}"><span class="team-pill">${escapeHtml(r.label)}</span></td>
+        <td data-value="${r.total}">${r.total.toLocaleString()}</td>
+        <td data-value="${r.dev}">${r.dev.toLocaleString()}</td>
+        <td data-value="${pct}">${renderRatePill(r.dev, r.total)}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="5">No matching label records</td></tr>'}</tbody>
   </table></div>`;
+  attachTableSort(leftEl.querySelector('table'), false);
 
   for (const tr of leftEl.querySelectorAll('tbody tr[data-person]')) {
     tr.addEventListener('click', () => {
@@ -1591,52 +1615,96 @@ function renderSubTasksTable(containerId, tasks, countId) {
   if (countId) {
     document.getElementById(countId).textContent = tasks.length > maxShow
       ? `${tasks.length.toLocaleString()} sub-tasks (showing ${maxShow})`
-      : `${tasks.length.toLocaleString()} sub-tasks`;
+      : `${tasks.length.toLocaleString()} sub-tasks · Click header to sort · Click row to expand`;
   }
 
-  const rowsHtml = shown.map((t) => {
-    const done = isDoneStatus(t.Status);
-    const pillClass = done ? 'status-pill done' : 'status-pill active';
-    const createdShort = t.CreatedOslo ? t.CreatedOslo.slice(0, 16) : '';
-    const linkedRaw = t.LinkedMainTasks || t.ParentKey || '';
-    const linkedArr = linkedRaw ? linkedRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean) : [];
-    const parentLink = linkedArr.length
-      ? linkedArr.map((k) => `<a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(k)}" target="_blank" rel="noopener">${escapeHtml(k)}</a>`).join(', ')
-      : '-';
+  const wrap = document.createElement('div');
+  wrap.className = 'table-wrapper';
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', 'Detailed sub-tasks list');
 
-    return `<tr class="task-row" data-key="${escapeHtml(t.Key)}">
-      <td data-label="Created Date">${escapeHtml(createdShort)}</td>
-      <td data-label="Key"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
-      <td data-label="Parent / Linked IPG">${parentLink}</td>
-      <td data-label="Summary" class="wrap-cell">${escapeHtml(t.Summary)}</td>
-      <td data-label="Labels" class="wrap-cell">${escapeHtml(t.Labels)}</td>
-      <td data-label="Status"><span class="${pillClass}">${escapeHtml(t.Status)}</span></td>
-      <td data-label="Assessment Point" class="wrap-cell">${escapeHtml(t.Assessment)}</td>
-      <td data-label="Team"><span class="team-pill">${escapeHtml(t.Team)}</span></td>
-      <td data-label="Responsible Operator" class="wrap-cell">${escapeHtml(t.Operator)}${getPersonRoleBadges(t.Operator)}</td>
-      <td data-label="Quality Controller" class="wrap-cell">${escapeHtml(t.QC)}${getPersonRoleBadges(t.QC)}</td>
-      <td data-label="Client">${escapeHtml(t.Client_Combined)}</td>
-    </tr>`;
-  }).join('');
+  const table = document.createElement('table');
+  table.className = 'm3-table wide-table';
+  table.innerHTML = `<thead><tr>
+    ${sortableTh('Created Date', 'number')}
+    ${sortableTh('Key')}
+    ${sortableTh('Parent / Linked IPG')}
+    ${sortableTh('Summary')}
+    ${sortableTh('Labels')}
+    ${sortableTh('Status')}
+    ${sortableTh('Assessment Point')}
+    ${sortableTh('Team')}
+    ${sortableTh('Responsible Operator')}
+    ${sortableTh('Quality Controller')}
+    ${sortableTh('Client')}
+  </tr></thead>`;
 
-  el.innerHTML = `<div class="table-wrapper"><table class="m3-table wide-table">
-    <thead>
-      <tr>
-        <th>Created Date</th>
-        <th>Key</th>
-        <th>Parent / Linked IPG</th>
-        <th>Summary</th>
-        <th>Labels</th>
-        <th>Status</th>
-        <th>Assessment Point</th>
-        <th>Team</th>
-        <th>Responsible Operator</th>
-        <th>Quality Controller</th>
-        <th>Client</th>
-      </tr>
-    </thead>
-    <tbody>${rowsHtml || '<tr><td colspan="11">No matching sub-tasks</td></tr>'}</tbody>
-  </table></div>`;
+  const tbody = document.createElement('tbody');
+  if (!shown.length) {
+    tbody.innerHTML = '<tr><td colspan="11">No matching sub-tasks</td></tr>';
+  } else {
+    for (const t of shown) {
+      const done = isDoneStatus(t.Status);
+      const pillClass = done ? 'status-pill done' : 'status-pill active';
+      const createdShort = t.CreatedOslo ? t.CreatedOslo.slice(0, 16) : '';
+      const linkedRaw = t.LinkedMainTasks || t.ParentKey || '';
+      const linkedArr = linkedRaw ? linkedRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean) : [];
+      const parentLink = linkedArr.length
+        ? linkedArr.map((k) => `<a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(k)}" target="_blank" rel="noopener">${escapeHtml(k)}</a>`).join(', ')
+        : '-';
+
+      const tr = document.createElement('tr');
+      tr.className = 'task-row';
+      tr.dataset.key = t.Key;
+      tr.innerHTML = `
+        <td data-label="Created Date" data-value="${t.CreatedMs}">${escapeHtml(createdShort)}</td>
+        <td data-label="Key" data-value="${escapeHtml(t.Key)}"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
+        <td data-label="Parent / Linked IPG" data-value="${escapeHtml(linkedRaw)}">${parentLink}</td>
+        <td data-label="Summary" class="wrap-cell">${escapeHtml(t.Summary)}</td>
+        <td data-label="Labels" class="wrap-cell">${escapeHtml(t.Labels)}</td>
+        <td data-label="Status" data-value="${escapeHtml(t.Status)}"><span class="${pillClass}">${escapeHtml(t.Status)}</span></td>
+        <td data-label="Assessment Point" class="wrap-cell">${escapeHtml(t.Assessment)}</td>
+        <td data-label="Team" data-value="${escapeHtml(t.Team)}"><span class="team-pill">${escapeHtml(t.Team)}</span></td>
+        <td data-label="Responsible Operator" data-value="${escapeHtml(t.Operator)}" class="wrap-cell">${escapeHtml(t.Operator)}${getPersonRoleBadges(t.Operator)}</td>
+        <td data-label="Quality Controller" data-value="${escapeHtml(t.QC)}" class="wrap-cell">${escapeHtml(t.QC)}${getPersonRoleBadges(t.QC)}</td>
+        <td data-label="Client">${escapeHtml(t.Client_Combined)}</td>
+      `;
+
+      const detailTr = document.createElement('tr');
+      detailTr.className = 'detail-row';
+      detailTr.hidden = !state.expandedKeys.has(t.Key);
+      detailTr.innerHTML = `<td colspan="11">
+        <div class="detail-grid">
+          <div class="detail-kv"><strong>Parent / Linked IPG</strong><span>${parentLink}</span></div>
+          <div class="detail-kv"><strong>Responsible Operator</strong><span>${escapeHtml(t.Operator)}</span></div>
+          <div class="detail-kv"><strong>Quality Controller</strong><span>${escapeHtml(t.QC)}</span></div>
+          <div class="detail-kv"><strong>Assignee</strong><span>${escapeHtml(t.Assignee)}</span></div>
+          <div class="detail-kv"><strong>Labels</strong><span>${escapeHtml(t.Labels)}</span></div>
+          <div class="detail-kv"><strong>Assessment Point</strong><span>${escapeHtml(t.Assessment)}</span></div>
+          <div class="detail-kv"><strong>Client</strong><span>${escapeHtml(t.Client_Combined)}</span></div>
+        </div>
+      </td>`;
+
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('a')) return;
+        if (state.expandedKeys.has(t.Key)) {
+          state.expandedKeys.delete(t.Key);
+          detailTr.hidden = true;
+        } else {
+          state.expandedKeys.add(t.Key);
+          detailTr.hidden = false;
+        }
+      });
+
+      tbody.append(tr, detailTr);
+    }
+  }
+
+  table.appendChild(tbody);
+  if (shown.length) attachTableSort(table, true);
+  wrap.appendChild(table);
+  el.replaceChildren(wrap);
 }
 
 function formatDateForJql(date, isStart) {
