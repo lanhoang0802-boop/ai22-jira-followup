@@ -1199,6 +1199,39 @@ table.m3-table th button.sort-hdr-btn:hover {
   color: var(--md-primary);
 }
 
+.dev-num-cell {
+  cursor: pointer;
+}
+
+.dev-click-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  padding: 0.1rem 0.42rem;
+  border-radius: var(--radius-pill);
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 600;
+  transition: transform 140ms var(--m3-ease), background-color 140ms var(--m3-ease);
+}
+
+.dev-click-pill.has-dev {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.dev-num-cell:hover .dev-click-pill.has-dev {
+  background: rgba(239, 68, 68, 0.34);
+  transform: scale(1.08);
+}
+
+#sub-t1-teams-container table.m3-table th,
+#sub-t1-teams-container table.m3-table td {
+  padding: 0.38rem 0.42rem;
+  font-size: 0.78rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
