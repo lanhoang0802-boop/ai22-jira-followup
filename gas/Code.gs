@@ -29,6 +29,8 @@ const HEADERS = [
   'Created',
   'Deadline, Post-production',
   'Synced_At',
+  'Linked Sub-tasks',
+  'Subtask Count',
 ];
 
 const SUB_HEADERS = [
@@ -46,6 +48,7 @@ const SUB_HEADERS = [
   'Labels',
   'Created',
   'Synced_At',
+  'Linked Main Task(s)',
 ];
 
 const LOG_HEADERS = [
@@ -224,7 +227,7 @@ function getTargetSheet(sheetName, headers) {
     sheet = ss.insertSheet(targetName);
     sheet.getRange(1, 1, 1, targetHeaders.length).setValues([targetHeaders]);
     sheet.setFrozenRows(1);
-  } else if (sheet.getLastRow() === 0) {
+  } else if (sheet.getLastRow() === 0 || sheet.getLastColumn() < targetHeaders.length) {
     sheet.getRange(1, 1, 1, targetHeaders.length).setValues([targetHeaders]);
     sheet.setFrozenRows(1);
   }
@@ -312,6 +315,8 @@ function syncJiraToSheet(startDate, endDate) {
       'status',
       'created',
       'labels',
+      'subtasks',
+      'issuelinks',
       'customfield_14300',
       'customfield_10602',
       'customfield_15717',
@@ -482,6 +487,8 @@ function mapIssueToRow(issue, syncTimestamp) {
   const created = f.created || '';
   const deadline = f.customfield_10701 || '';
 
+  const linkedKeys = extractLinkedKeys(f, key);
+
   return [
     key,
     summary,
@@ -496,22 +503,37 @@ function mapIssueToRow(issue, syncTimestamp) {
     created,
     deadline,
     syncTimestamp,
+    linkedKeys.join(', '),
+    linkedKeys.length,
   ];
+}
+
+function extractLinkedKeys(f, selfKey) {
+  const keys = [];
+  const add = (k) => {
+    const clean = String(k || '').trim();
+    if (clean && clean !== selfKey && !keys.includes(clean)) keys.push(clean);
+  };
+  if (f.parent && f.parent.key) add(f.parent.key);
+  if (Array.isArray(f.subtasks)) {
+    for (const s of f.subtasks) {
+      if (s && s.key) add(s.key);
+    }
+  }
+  if (Array.isArray(f.issuelinks)) {
+    for (const l of f.issuelinks) {
+      if (l.inwardIssue && l.inwardIssue.key) add(l.inwardIssue.key);
+      if (l.outwardIssue && l.outwardIssue.key) add(l.outwardIssue.key);
+    }
+  }
+  return keys;
 }
 
 function mapSubIssueToRow(issue, syncTimestamp) {
   const f = issue.fields || {};
   const key = issue.key || '';
-  let parentKey = (f.parent && f.parent.key) ? f.parent.key : '';
-  if (!parentKey && Array.isArray(f.issuelinks)) {
-    for (const l of f.issuelinks) {
-      const linked = (l.inwardIssue && l.inwardIssue.key) || (l.outwardIssue && l.outwardIssue.key) || '';
-      if (linked && linked !== key) {
-        parentKey = linked;
-        break;
-      }
-    }
-  }
+  const linkedKeys = extractLinkedKeys(f, key);
+  const parentKey = (f.parent && f.parent.key) ? f.parent.key : (linkedKeys[0] || '');
 
   const summary = f.summary || '';
   const status = (f.status && f.status.name) ? f.status.name : '';
@@ -541,6 +563,7 @@ function mapSubIssueToRow(issue, syncTimestamp) {
     labels,
     created,
     syncTimestamp,
+    linkedKeys.join(', '),
   ];
 }
 
