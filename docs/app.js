@@ -299,6 +299,8 @@ function normalizeTask(raw) {
     CreatedMs: createdMs,
     CreatedOslo: createdMs ? toOsloString(createdMs) : '',
     Deadline: String(raw['Deadline, Post-production'] || ''),
+    LinkedSubtasks: String(raw['Linked Sub-tasks'] || '').trim(),
+    SubtaskCount: Number(raw['Subtask Count']) || 0,
   };
 }
 
@@ -332,6 +334,7 @@ function normalizeSubTask(raw) {
   return {
     Key: String(raw.Key || '').trim(),
     ParentKey: String(raw['Parent Key'] || '').trim(),
+    LinkedMainTasks: String(raw['Linked Main Task(s)'] || raw['Parent Key'] || '').trim(),
     Summary: String(raw.Summary || '').trim(),
     Status: String(raw.Status || 'Unknown').trim(),
     Assessment: assessmentRaw,
@@ -1595,14 +1598,16 @@ function renderSubTasksTable(containerId, tasks, countId) {
     const done = isDoneStatus(t.Status);
     const pillClass = done ? 'status-pill done' : 'status-pill active';
     const createdShort = t.CreatedOslo ? t.CreatedOslo.slice(0, 16) : '';
-    const parentLink = t.ParentKey
-      ? `<a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.ParentKey)}" target="_blank" rel="noopener">${escapeHtml(t.ParentKey)}</a>`
+    const linkedRaw = t.LinkedMainTasks || t.ParentKey || '';
+    const linkedArr = linkedRaw ? linkedRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean) : [];
+    const parentLink = linkedArr.length
+      ? linkedArr.map((k) => `<a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(k)}" target="_blank" rel="noopener">${escapeHtml(k)}</a>`).join(', ')
       : '-';
 
     return `<tr class="task-row" data-key="${escapeHtml(t.Key)}">
       <td data-label="Created Date">${escapeHtml(createdShort)}</td>
       <td data-label="Key"><a class="jira-link" href="${JIRA_BROWSE_BASE}${encodeURIComponent(t.Key)}" target="_blank" rel="noopener">${escapeHtml(t.Key)}</a></td>
-      <td data-label="Parent">${parentLink}</td>
+      <td data-label="Parent / Linked IPG">${parentLink}</td>
       <td data-label="Summary" class="wrap-cell">${escapeHtml(t.Summary)}</td>
       <td data-label="Labels" class="wrap-cell">${escapeHtml(t.Labels)}</td>
       <td data-label="Status"><span class="${pillClass}">${escapeHtml(t.Status)}</span></td>
@@ -1619,7 +1624,7 @@ function renderSubTasksTable(containerId, tasks, countId) {
       <tr>
         <th>Created Date</th>
         <th>Key</th>
-        <th>Parent</th>
+        <th>Parent / Linked IPG</th>
         <th>Summary</th>
         <th>Labels</th>
         <th>Status</th>
