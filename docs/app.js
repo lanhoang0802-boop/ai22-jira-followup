@@ -50,6 +50,8 @@ const state = {
   webappUrl: '',
   appPin: '',
   activeTabId: 'tab-status',
+  actionLogs: [],
+  serverLogs: [],
 };
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -184,6 +186,7 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
 
   setSyncButtonsDisabled(true);
   startSyncProgress(action);
+  logAction('Client', 'INFO', action, action === 'sync' ? `${url.searchParams.get('start')} -> ${url.searchParams.get('end')}` : 'Requesting Sheet data');
   showToast(action === 'sync' ? 'Fetching from Jira & merging into Google Sheet...' : 'Loading rows from Google Sheet...');
 
   try {
@@ -191,6 +194,7 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
     const data = await res.json();
     if (!data.ok) {
       if (data.locked) {
+        logAction('Server', 'LOCKED', action, data.error);
         finishSyncProgress('error', 'Sync Busy', data.error);
         showToast(data.error);
         return;
@@ -211,9 +215,11 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
     const summaryMsg = action === 'sync'
       ? `Fetched ${data.syncedCount ?? 0} main & ${data.subSyncedCount ?? 0} sub-tasks.`
       : `Loaded ${state.allTasks.length.toLocaleString()} main & ${state.allSubTasks.length.toLocaleString()} sub-tasks.`;
+    logAction('Server', 'OK', action, summaryMsg);
     finishSyncProgress('done', action === 'sync' ? 'Fetch & Merge Complete' : 'Sheet Loaded', summaryMsg);
     showToast(summaryMsg);
   } catch (err) {
+    logAction('Client', 'ERROR', action, err.message);
     finishSyncProgress('error', 'Sync Failed', err.message);
     showToast(`Connection error: ${err.message}`);
     updateConnectionBadge('Connection Error · Check Settings', false);
@@ -910,6 +916,7 @@ function setupModeSwitcher() {
       : 'Jira Main Task Deviation Follow-Up Analyzer';
     syncInputsFromDateMode();
     applyGlobalFilters();
+    logAction('Client', 'INFO', 'modeSwitch', `Switched to ${isSub ? 'Sub-Tasks' : 'Main Tasks'}`);
   };
 
   mainBtn.addEventListener('click', () => setMode('main'));
@@ -1149,6 +1156,12 @@ function setupActions() {
   document.getElementById('btn-refresh').addEventListener('click', () => fetchFromAppsScript('read'));
   document.getElementById('btn-dm-reload').addEventListener('click', () => fetchFromAppsScript('read'));
   document.getElementById('btn-dm-fetch-30d').addEventListener('click', () => fetchFromAppsScript('sync'));
+  document.getElementById('btn-dm-load-logs').addEventListener('click', loadServerLogs);
+  document.getElementById('btn-dm-clear-logs').addEventListener('click', () => {
+    state.actionLogs = [];
+    state.serverLogs = [];
+    renderActionLogs();
+  });
   document.getElementById('btn-export').addEventListener('click', exportCsv);
   document.getElementById('btn-copy').addEventListener('click', copyActiveTable);
 
@@ -1642,4 +1655,59 @@ function showToast(msg) {
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
+}
+
+function logAction(source, status, action, detail) {
+  state.actionLogs.unshift({
+    ts: new Date().toISOString(),
+    source,
+    status,
+    action,
+    detail: String(detail || ''),
+  });
+  if (state.actionLogs.length > 200) state.actionLogs.length = 200;
+  renderActionLogs();
+}
+
+async function loadServerLogs() {
+  if (!state.webappUrl) return showToast('Apps Script URL not configured.');
+  try {
+    const url = new URL(state.webappUrl);
+    url.searchParams.set('action', 'logs');
+    if (state.appPin) url.searchParams.set('pin', state.appPin);
+    const res = await fetch(url.toString(), { method: 'GET', redirect: 'follow' });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'Failed to load server logs');
+    state.serverLogs = (data.logs || []).map((r) => ({
+      ts: r.Timestamp || '',
+      source: 'Sync_Logs',
+      status: r.Status || '',
+      action: r.Action || '',
+      detail: [r['Range / Detail'], r.Message, r['Duration (s)'] ? `${r['Duration (s)']}s` : ''].filter(Boolean).join(' · '),
+    }));
+    renderActionLogs();
+    showToast(`Loaded ${state.serverLogs.length} server log entries.`);
+  } catch (err) {
+    logAction('Client', 'ERROR', 'logs', err.message);
+    showToast(`Failed to load server logs: ${err.message}`);
+  }
+}
+
+function renderActionLogs() {
+  const el = document.getElementById('dm-logs-container');
+  if (!el) return;
+  const combined = [...state.actionLogs, ...state.serverLogs]
+    .sort((a, b) => String(b.ts).localeCompare(String(a.ts)))
+    .slice(0, 120);
+
+  el.innerHTML = `<div class="table-wrapper"><table class="m3-table">
+    <thead><tr><th>Timestamp</th><th>Source</th><th>Status</th><th>Action</th><th>Details</th></tr></thead>
+    <tbody>${combined.map((l) => `<tr>
+      <td style="white-space:nowrap;font-family:'JetBrains Mono',monospace;font-size:0.74rem;">${escapeHtml(String(l.ts).slice(0, 19).replace('T', ' '))}</td>
+      <td><span class="team-pill">${escapeHtml(l.source)}</span></td>
+      <td><span class="status-pill ${l.status === 'OK' ? 'done' : 'active'}">${escapeHtml(l.status)}</span></td>
+      <td>${escapeHtml(l.action)}</td>
+      <td class="wrap-cell">${escapeHtml(l.detail)}</td>
+    </tr>`).join('') || '<tr><td colspan="5">No actions logged yet</td></tr>'}</tbody>
+  </table></div>`;
 }
