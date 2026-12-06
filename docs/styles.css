@@ -1232,6 +1232,62 @@ table.m3-table th button.sort-hdr-btn:hover {
   font-size: 0.78rem;
 }
 
+/* Google-Sheets-style Column Resizing */
+table.m3-table th {
+  position: relative;
+}
+
+.col-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  z-index: 3;
+}
+
+.col-resizer::after {
+  content: '';
+  position: absolute;
+  top: 20%;
+  bottom: 20%;
+  right: 2px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+table.m3-table th:hover .col-resizer::after,
+.col-resizer.resizing::after {
+  background: var(--md-primary);
+}
+
+/* Collapsible Operator / QS Group Rows in Sub-Task Tabs 4 & 5 */
+tr.group-row {
+  cursor: pointer;
+}
+
+tr.group-nested-row {
+  background: var(--md-surface-container-lowest);
+}
+
+.nested-subtable-wrap {
+  padding: 0.45rem 0.6rem;
+  border-left: 3px solid var(--md-primary);
+}
+
+.expand-chevron {
+  display: inline-block;
+  width: 1rem;
+  font-size: 0.72rem;
+  color: var(--md-primary);
+  transition: transform 140ms ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
