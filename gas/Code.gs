@@ -10,6 +10,8 @@ const DEFAULTS = {
   JIRA_BASE_URL: 'https://kolbiss.jira.com',
   SPREADSHEET_ID: '', // Set in Project Settings -> Script Properties (or leave blank if bound to Sheet)
   SHEET_NAME: 'Jira_Tasks',
+  SUB_SHEET_NAME: 'Sub_Tasks',
+  EXECUTION_BUDGET_MS: 240000,
 };
 
 const HEADERS = [
@@ -27,6 +29,35 @@ const HEADERS = [
   'Deadline, Post-production',
   'Synced_At',
 ];
+
+const SUB_HEADERS = [
+  'Key',
+  'Parent Key',
+  'Summary',
+  'Status',
+  'Assessment point',
+  'Team',
+  'Responsible Operator',
+  'Quality Controller',
+  'Assignee',
+  'Client TAG',
+  'Client',
+  'Labels',
+  'Created',
+  'Synced_At',
+];
+
+const TEAM_PREFIX_MAP = {
+  e: 'Earth',
+  f: 'Fire',
+  m: 'Metal',
+  wa: 'Water',
+  wo: 'Wood',
+  wi: 'Wind',
+  l: 'Light',
+  sky: 'Sky',
+  stt: 'Stone',
+};
 
 /**
  * Run this ONCE from the Apps Script Editor after filling in your details,
@@ -114,12 +145,15 @@ function doGet(e) {
     }
 
     // Default: read from Google Sheet
-    const tasks = readTasksFromSheet();
+    const tasks = readSheetRows(getSheetName('SHEET_NAME', DEFAULTS.SHEET_NAME), HEADERS);
+    const subTasks = readSheetRows(getSheetName('SUB_SHEET_NAME', DEFAULTS.SUB_SHEET_NAME), SUB_HEADERS);
     return jsonResponse({
       ok: true,
       lastSync: props.getProperty('LAST_SYNC_AT') || null,
       count: tasks.length,
+      subCount: subTasks.length,
       tasks: tasks,
+      subTasks: subTasks,
     });
   } catch (err) {
     return jsonResponse({
@@ -129,43 +163,49 @@ function doGet(e) {
   }
 }
 
-function getTargetSheet() {
+function getSheetName(propKey, fallbackName) {
+  const props = PropertiesService.getScriptProperties();
+  return (props.getProperty(propKey) || fallbackName).trim();
+}
+
+function getTargetSheet(sheetName, headers) {
   const props = PropertiesService.getScriptProperties();
   const ssId = (props.getProperty('SPREADSHEET_ID') || DEFAULTS.SPREADSHEET_ID).trim();
-  const sheetName = (props.getProperty('SHEET_NAME') || DEFAULTS.SHEET_NAME).trim();
+  const targetName = sheetName || getSheetName('SHEET_NAME', DEFAULTS.SHEET_NAME);
+  const targetHeaders = headers || HEADERS;
 
   const ss = ssId ? SpreadsheetApp.openById(ssId) : SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(sheetName);
+  let sheet = ss.getSheetByName(targetName);
   if (!sheet) {
-    sheet = ss.insertSheet(sheetName);
-    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+    sheet = ss.insertSheet(targetName);
+    sheet.getRange(1, 1, 1, targetHeaders.length).setValues([targetHeaders]);
     sheet.setFrozenRows(1);
   } else if (sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
+    sheet.getRange(1, 1, 1, targetHeaders.length).setValues([targetHeaders]);
     sheet.setFrozenRows(1);
   }
   return sheet;
 }
 
-function readTasksFromSheet() {
-  const sheet = getTargetSheet();
+function readSheetRows(sheetName, headers) {
+  const sheet = getTargetSheet(sheetName, headers);
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
 
-  const values = sheet.getRange(1, 1, lastRow, HEADERS.length).getValues();
-  const headers = values[0];
-  const tasks = [];
+  const values = sheet.getRange(1, 1, lastRow, headers.length).getValues();
+  const sheetHeaders = values[0];
+  const rows = [];
 
   for (let i = 1; i < values.length; i++) {
     const row = values[i];
     if (!row[0]) continue;
     const obj = {};
-    for (let c = 0; c < headers.length; c++) {
-      obj[headers[c]] = row[c] instanceof Date ? row[c].toISOString() : row[c];
+    for (let c = 0; c < sheetHeaders.length; c++) {
+      obj[sheetHeaders[c]] = row[c] instanceof Date ? row[c].toISOString() : row[c];
     }
-    tasks.push(obj);
+    rows.push(obj);
   }
-  return tasks;
+  return rows;
 }
 
 function syncJiraToSheet(startDate, endDate) {
@@ -183,18 +223,26 @@ function syncJiraToSheet(startDate, endDate) {
     const lastSyncAt = props.getProperty('LAST_SYNC_AT');
     const lastSyncRange = props.getProperty('LAST_SYNC_RANGE');
     const currentRange = `${startDate}|${endDate}`;
+    const mainSheetName = getSheetName('SHEET_NAME', DEFAULTS.SHEET_NAME);
+    const subSheetName = getSheetName('SUB_SHEET_NAME', DEFAULTS.SUB_SHEET_NAME);
+
     if (lastSyncAt && lastSyncRange === currentRange) {
       const ageMs = Date.now() - Date.parse(lastSyncAt);
       if (!isNaN(ageMs) && ageMs < 60000) {
-        const allTasks = readTasksFromSheet();
+        const allTasks = readSheetRows(mainSheetName, HEADERS);
+        const allSubTasks = readSheetRows(subSheetName, SUB_HEADERS);
         return {
           ok: true,
           syncedCount: 0,
           appendedCount: 0,
           totalCount: allTasks.length,
+          subSyncedCount: 0,
+          subAppendedCount: 0,
+          subTotalCount: allSubTasks.length,
           lastSync: lastSyncAt,
           cachedCooldown: true,
           tasks: allTasks,
+          subTasks: allSubTasks,
         };
       }
     }
@@ -203,33 +251,85 @@ function syncJiraToSheet(startDate, endDate) {
     const email = (props.getProperty('JIRA_EMAIL') || '').trim();
     const token = (props.getProperty('JIRA_API_TOKEN') || '').trim();
 
-  if (!email || !token || token === 'PASTE_YOUR_JIRA_API_TOKEN_HERE') {
-    throw new Error('JIRA_EMAIL or JIRA_API_TOKEN is not configured in Script Properties.');
+    if (!email || !token || token === 'PASTE_YOUR_JIRA_API_TOKEN_HERE') {
+      throw new Error('JIRA_EMAIL or JIRA_API_TOKEN is not configured in Script Properties.');
+    }
+
+    const startMs = Date.now();
+    const authHeader = 'Basic ' + Utilities.base64Encode(email + ':' + token);
+    const syncTimestamp = new Date().toISOString();
+
+    const mainJql = `created >= "${startDate}" and created <= "${endDate}" and type = Assignment`;
+    const mainFields = [
+      'summary',
+      'status',
+      'created',
+      'labels',
+      'customfield_14300',
+      'customfield_10602',
+      'customfield_15717',
+      'customfield_10701',
+      'customfield_12000',
+      'customfield_15663',
+      'customfield_15722',
+      'customfield_15653',
+      'customfield_15652',
+    ];
+    const fetchedMain = fetchJiraIssues(baseUrl, authHeader, mainJql, mainFields, startMs)
+      .map((issue) => mapIssueToRow(issue, syncTimestamp));
+    const mainAppended = upsertRowsByKey(mainSheetName, HEADERS, fetchedMain);
+
+    const subJql = `created >= "${startDate}" and created <= "${endDate}" and (issuetype in subTaskIssueTypes() OR project = IN)`;
+    const subFields = [
+      'summary',
+      'status',
+      'created',
+      'labels',
+      'assignee',
+      'parent',
+      'issuelinks',
+      'customfield_14300',
+      'customfield_10800',
+      'customfield_14302',
+      'customfield_14500',
+      'customfield_15674',
+      'customfield_10602',
+      'customfield_15717',
+    ];
+    const fetchedSub = fetchJiraIssues(baseUrl, authHeader, subJql, subFields, startMs)
+      .map((issue) => mapSubIssueToRow(issue, syncTimestamp));
+    const subAppended = upsertRowsByKey(subSheetName, SUB_HEADERS, fetchedSub);
+
+    props.setProperty('LAST_SYNC_AT', syncTimestamp);
+    props.setProperty('LAST_SYNC_RANGE', currentRange);
+    const allTasks = readSheetRows(mainSheetName, HEADERS);
+    const allSubTasks = readSheetRows(subSheetName, SUB_HEADERS);
+
+    return {
+      ok: true,
+      syncedCount: fetchedMain.length,
+      appendedCount: mainAppended,
+      totalCount: allTasks.length,
+      subSyncedCount: fetchedSub.length,
+      subAppendedCount: subAppended,
+      subTotalCount: allSubTasks.length,
+      lastSync: syncTimestamp,
+      tasks: allTasks,
+      subTasks: allSubTasks,
+    };
+  } finally {
+    lock.releaseLock();
   }
+}
 
-  const authHeader = 'Basic ' + Utilities.base64Encode(email + ':' + token);
-  const jql = `created >= "${startDate}" and created <= "${endDate}" and type = Assignment`;
-  const fields = [
-    'summary',
-    'status',
-    'created',
-    'labels',
-    'customfield_14300',
-    'customfield_10602',
-    'customfield_15717',
-    'customfield_10701',
-    'customfield_12000',
-    'customfield_15663',
-    'customfield_15722',
-    'customfield_15653',
-    'customfield_15652',
-  ];
-
-  const fetched = [];
+function fetchJiraIssues(baseUrl, authHeader, jql, fields, startMs) {
+  const issuesOut = [];
   let nextToken = null;
-  const syncTimestamp = new Date().toISOString();
 
   while (true) {
+    if (startMs && (Date.now() - startMs) > DEFAULTS.EXECUTION_BUDGET_MS) {
+      break;
+    }
     const payload = {
       jql: jql,
       maxResults: 100,
@@ -257,7 +357,7 @@ function syncJiraToSheet(startDate, endDate) {
     const data = JSON.parse(bodyText);
     const issues = data.issues || [];
     for (const issue of issues) {
-      fetched.push(mapIssueToRow(issue, syncTimestamp));
+      issuesOut.push(issue);
     }
 
     if (data.isLast !== false || !data.nextPageToken || issues.length === 0) {
@@ -266,8 +366,11 @@ function syncJiraToSheet(startDate, endDate) {
     nextToken = data.nextPageToken;
   }
 
-  // Upsert into Google Sheet by Key
-  const sheet = getTargetSheet();
+  return issuesOut;
+}
+
+function upsertRowsByKey(sheetName, headers, rows) {
+  const sheet = getTargetSheet(sheetName, headers);
   const lastRow = sheet.getLastRow();
   const existingMap = new Map();
 
@@ -280,35 +383,20 @@ function syncJiraToSheet(startDate, endDate) {
   }
 
   const rowsToAppend = [];
-  for (const row of fetched) {
+  for (const row of rows) {
     const key = row[0];
     const rowNum = existingMap.get(key);
     if (rowNum) {
-      sheet.getRange(rowNum, 1, 1, HEADERS.length).setValues([row]);
+      sheet.getRange(rowNum, 1, 1, headers.length).setValues([row]);
     } else {
       rowsToAppend.push(row);
     }
   }
 
   if (rowsToAppend.length > 0) {
-    sheet.getRange(sheet.getLastRow() + 1, 1, rowsToAppend.length, HEADERS.length).setValues(rowsToAppend);
+    sheet.getRange(sheet.getLastRow() + 1, 1, rowsToAppend.length, headers.length).setValues(rowsToAppend);
   }
-
-  props.setProperty('LAST_SYNC_AT', syncTimestamp);
-  props.setProperty('LAST_SYNC_RANGE', currentRange);
-  const allTasks = readTasksFromSheet();
-
-  return {
-    ok: true,
-    syncedCount: fetched.length,
-    appendedCount: rowsToAppend.length,
-    totalCount: allTasks.length,
-    lastSync: syncTimestamp,
-    tasks: allTasks,
-  };
-  } finally {
-    lock.releaseLock();
-  }
+  return rowsToAppend.length;
 }
 
 function mapIssueToRow(issue, syncTimestamp) {
@@ -346,6 +434,75 @@ function mapIssueToRow(issue, syncTimestamp) {
     deadline,
     syncTimestamp,
   ];
+}
+
+function mapSubIssueToRow(issue, syncTimestamp) {
+  const f = issue.fields || {};
+  const key = issue.key || '';
+  let parentKey = (f.parent && f.parent.key) ? f.parent.key : '';
+  if (!parentKey && Array.isArray(f.issuelinks)) {
+    for (const l of f.issuelinks) {
+      const linked = (l.inwardIssue && l.inwardIssue.key) || (l.outwardIssue && l.outwardIssue.key) || '';
+      if (linked && linked !== key) {
+        parentKey = linked;
+        break;
+      }
+    }
+  }
+
+  const summary = f.summary || '';
+  const status = (f.status && f.status.name) ? f.status.name : '';
+  const assessment = extractVal(f.customfield_14300) || 'unassessed..';
+  const respOp = extractVal(f.customfield_10800);
+  const qc = extractVal(f.customfield_14302);
+  const assignee = extractVal(f.assignee) || 'Unassigned';
+  const explicitTeam = extractVal(f.customfield_14500) || extractVal(f.customfield_15674);
+  const team = resolveTeamFromSubFields(explicitTeam, respOp, qc, assignee);
+  const clientTag = extractVal(f.customfield_10602) || 'Unassigned';
+  const client = extractVal(f.customfield_15717) || clientTag || 'Unassigned';
+  const labels = Array.isArray(f.labels) ? f.labels.join(', ') : String(f.labels || '');
+  const created = f.created || '';
+
+  return [
+    key,
+    parentKey,
+    summary,
+    status,
+    assessment,
+    team,
+    respOp || 'Unassigned',
+    qc || 'Unassigned',
+    assignee,
+    clientTag,
+    client,
+    labels,
+    created,
+    syncTimestamp,
+  ];
+}
+
+function resolveTeamFromSubFields(explicitTeam, respOp, qc, assignee) {
+  if (explicitTeam) {
+    const low = explicitTeam.trim().toLowerCase();
+    for (const prefix in TEAM_PREFIX_MAP) {
+      if (TEAM_PREFIX_MAP[prefix].toLowerCase() === low) {
+        return TEAM_PREFIX_MAP[prefix];
+      }
+    }
+    return explicitTeam.trim();
+  }
+
+  const candidates = [respOp, assignee, qc];
+  for (const name of candidates) {
+    if (!name || name === 'Unassigned') continue;
+    const m = String(name).trim().match(/^([A-Za-z]+)\s*-/);
+    if (m) {
+      const mapped = TEAM_PREFIX_MAP[m[1].toLowerCase()];
+      if (mapped) return mapped;
+    }
+  }
+
+  return candidates.some((c) => c && c !== 'Unassigned') ? 'Other / Non-Team' : 'Unassigned';
 }
 
 function extractVal(obj) {
