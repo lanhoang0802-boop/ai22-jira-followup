@@ -1168,6 +1168,37 @@ dialog::backdrop {
   100% { background-position: -200% 0; }
 }
 
+table.m3-table.wide-table th,
+table.m3-table.wide-table td {
+  padding: 0.42rem 0.55rem;
+}
+
+table.m3-table.wide-table td[data-label="Summary"] {
+  max-width: 240px;
+}
+
+table.m3-table.wide-table td[data-label="Labels"] {
+  max-width: 150px;
+}
+
+table.m3-table th button.sort-hdr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+table.m3-table th button.sort-hdr-btn:hover {
+  color: var(--md-primary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
