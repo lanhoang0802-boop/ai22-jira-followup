@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261206-3">
+  <link rel="stylesheet" href="styles.css?v=20261206-4">
 </head>
 <body>
   <!-- 1. Global Header Bar -->
@@ -354,6 +354,17 @@
               <div id="dm-monthly-container"></div>
             </div>
           </div>
+
+          <div class="m3-card pane-card" style="margin-top: 1rem;">
+            <div class="card-header">
+              <h2>Action &amp; Sync Debug Log</h2>
+              <div class="btn-row">
+                <button type="button" class="m3-btn m3-btn-tonal" id="btn-dm-load-logs">Load Server Logs</button>
+                <button type="button" class="m3-btn m3-btn-outlined" id="btn-dm-clear-logs">Clear Local Log</button>
+              </div>
+            </div>
+            <div id="dm-logs-container"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -657,6 +668,6 @@
 
   <div id="toast" class="m3-snackbar" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js?v=20261206-3"></script>
+  <script src="app.js?v=20261206-4"></script>
 </body>
 </html>
