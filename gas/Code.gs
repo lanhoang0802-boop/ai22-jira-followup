@@ -8,7 +8,7 @@
 
 const DEFAULTS = {
   JIRA_BASE_URL: 'https://kolbiss.jira.com',
-  SPREADSHEET_ID: '12iAVmAXFwILs0PmWMKsIlctgqdINNfZCqTnpO-oYwGY',
+  SPREADSHEET_ID: '', // Set in Project Settings -> Script Properties (or leave blank if bound to Sheet)
   SHEET_NAME: 'Jira_Tasks',
 };
 
