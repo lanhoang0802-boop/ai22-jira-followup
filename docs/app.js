@@ -94,6 +94,76 @@ function loadDemoData() {
   applyGlobalFilters();
 }
 
+let syncProgressTimer = null;
+let syncHideTimer = null;
+
+function setSyncButtonsDisabled(disabled) {
+  for (const id of ['btn-open-fetch', 'btn-refresh', 'btn-dm-fetch-30d', 'btn-dm-reload']) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = disabled;
+  }
+}
+
+function startSyncProgress(action) {
+  clearInterval(syncProgressTimer);
+  clearTimeout(syncHideTimer);
+  const banner = document.getElementById('sync-progress-banner');
+  const titleEl = document.getElementById('sync-progress-title');
+  const detailEl = document.getElementById('sync-progress-detail');
+  const timerEl = document.getElementById('sync-progress-timer');
+  const fillEl = document.getElementById('sync-progress-fill');
+  const trackEl = document.getElementById('sync-progress-track');
+
+  banner.classList.remove('done', 'error');
+  banner.hidden = false;
+  titleEl.textContent = action === 'sync' ? 'Fetching & Merging Jira Data...' : 'Loading Google Sheet...';
+  detailEl.textContent = action === 'sync'
+    ? 'Querying Jira Main Tasks & Sub-Tasks and merging into Sheet...'
+    : 'Reading Main Tasks & Sub-Tasks from Sheet...';
+  timerEl.textContent = '00:00';
+  let pct = 12;
+  fillEl.style.width = `${pct}%`;
+  trackEl.setAttribute('aria-valuenow', String(pct));
+
+  const startedAt = Date.now();
+  syncProgressTimer = setInterval(() => {
+    const sec = Math.floor((Date.now() - startedAt) / 1000);
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+    const ss = String(sec % 60).padStart(2, '0');
+    timerEl.textContent = `${mm}:${ss}`;
+    if (pct < 88) {
+      pct = Math.min(88, pct + (action === 'sync' ? 3 : 8));
+      fillEl.style.width = `${pct}%`;
+      trackEl.setAttribute('aria-valuenow', String(pct));
+    }
+    if (action === 'sync' && sec >= 8 && sec < 20) {
+      detailEl.textContent = 'Still syncing from Jira & upserting rows into Google Sheet...';
+    } else if (action === 'sync' && sec >= 20) {
+      detailEl.textContent = 'Merging sub-tasks & rebuilding dataset (almost done)...';
+    }
+  }, 1000);
+}
+
+function finishSyncProgress(status, titleText, detailText) {
+  clearInterval(syncProgressTimer);
+  const banner = document.getElementById('sync-progress-banner');
+  const titleEl = document.getElementById('sync-progress-title');
+  const detailEl = document.getElementById('sync-progress-detail');
+  const fillEl = document.getElementById('sync-progress-fill');
+  const trackEl = document.getElementById('sync-progress-track');
+
+  banner.classList.remove('done', 'error');
+  banner.classList.add(status);
+  titleEl.textContent = titleText;
+  detailEl.textContent = detailText;
+  fillEl.style.width = '100%';
+  trackEl.setAttribute('aria-valuenow', '100');
+
+  syncHideTimer = setTimeout(() => {
+    banner.hidden = true;
+  }, status === 'error' ? 6000 : 4000);
+}
+
 async function fetchFromAppsScript(action, startStr = '', endStr = '') {
   if (!state.webappUrl) {
     showToast('Please set your Google Apps Script Web App URL in Settings.');
@@ -112,8 +182,8 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
     url.searchParams.set('end', endStr || formatDateForJql(now, false));
   }
 
-  const btn = action === 'sync' ? document.getElementById('btn-open-fetch') : document.getElementById('btn-refresh');
-  btn.disabled = true;
+  setSyncButtonsDisabled(true);
+  startSyncProgress(action);
   showToast(action === 'sync' ? 'Fetching from Jira & merging into Google Sheet...' : 'Loading rows from Google Sheet...');
 
   try {
@@ -121,6 +191,7 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
     const data = await res.json();
     if (!data.ok) {
       if (data.locked) {
+        finishSyncProgress('error', 'Sync Busy', data.error);
         showToast(data.error);
         return;
       }
@@ -137,16 +208,17 @@ async function fetchFromAppsScript(action, startStr = '', endStr = '') {
     populateAssessmentCombo();
     syncInputsFromDateMode();
     applyGlobalFilters();
-    showToast(
-      action === 'sync'
-        ? `Fetched ${data.syncedCount ?? 0} main & ${data.subSyncedCount ?? 0} sub-tasks.`
-        : `Loaded ${state.allTasks.length.toLocaleString()} main & ${state.allSubTasks.length.toLocaleString()} sub-tasks.`
-    );
+    const summaryMsg = action === 'sync'
+      ? `Fetched ${data.syncedCount ?? 0} main & ${data.subSyncedCount ?? 0} sub-tasks.`
+      : `Loaded ${state.allTasks.length.toLocaleString()} main & ${state.allSubTasks.length.toLocaleString()} sub-tasks.`;
+    finishSyncProgress('done', action === 'sync' ? 'Fetch & Merge Complete' : 'Sheet Loaded', summaryMsg);
+    showToast(summaryMsg);
   } catch (err) {
+    finishSyncProgress('error', 'Sync Failed', err.message);
     showToast(`Connection error: ${err.message}`);
     updateConnectionBadge('Connection Error · Check Settings', false);
   } finally {
-    btn.disabled = false;
+    setSyncButtonsDisabled(false);
   }
 }
 
