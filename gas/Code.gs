@@ -49,6 +49,7 @@ const SUB_HEADERS = [
   'Created',
   'Synced_At',
   'Linked Main Task(s)',
+  'CPP',
 ];
 
 const LOG_HEADERS = [
@@ -347,6 +348,8 @@ function syncJiraToSheet(startDate, endDate) {
       'customfield_15674',
       'customfield_10602',
       'customfield_15717',
+      'customfield_15300',
+      'customfield_15101',
     ];
     const fetchedSub = fetchJiraIssues(baseUrl, authHeader, subJql, subFields, startMs)
       .map((issue) => mapSubIssueToRow(issue, syncTimestamp));
@@ -547,6 +550,8 @@ function mapSubIssueToRow(issue, syncTimestamp) {
   const client = extractVal(f.customfield_15717) || clientTag || 'Unassigned';
   const labels = Array.isArray(f.labels) ? f.labels.join(', ') : String(f.labels || '');
   const created = f.created || '';
+  const cppRaw = extractVal(f.customfield_15300) || extractVal(f.customfield_15101);
+  const cpp = cppRaw !== '' && !isNaN(Number(cppRaw)) ? Number(cppRaw) : '';
 
   return [
     key,
@@ -564,6 +569,7 @@ function mapSubIssueToRow(issue, syncTimestamp) {
     created,
     syncTimestamp,
     linkedKeys.join(', '),
+    cpp,
   ];
 }
 
