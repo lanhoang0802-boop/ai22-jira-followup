@@ -326,7 +326,7 @@ function syncJiraToSheet(startDate, endDate) {
       .map((issue) => mapIssueToRow(issue, syncTimestamp));
     const mainAppended = upsertRowsByKey(mainSheetName, HEADERS, fetchedMain);
 
-    const subJql = `created >= "${startDate}" and created <= "${endDate}" and (issuetype in subTaskIssueTypes() OR project = "IN")`;
+    const subJql = `created >= "${startDate}" and created <= "${endDate}" and (issuetype in subTaskIssueTypes() OR project = "Internal Production")`;
     const subFields = [
       'summary',
       'status',
