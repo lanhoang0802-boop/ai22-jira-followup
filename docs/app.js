@@ -69,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupFetchDialog();
   setupSettingsDialog();
   setupActions();
+  setupTableFullscreen();
   setupColumnResizeObserver();
   initializeData();
 });
@@ -721,10 +722,60 @@ function renderTab4() {
       </tbody>
     </table>
   `;
+  addTableFullscreenControl(wrap, 'Monthly database breakdown');
   document.getElementById('dm-monthly-container').replaceChildren(wrap);
 }
 
 /* ---------------- Shared Table Renderers ---------------- */
+function addTableFullscreenControl(wrap, label) {
+  wrap.classList.add('fullscreen-table');
+  const toolbar = document.createElement('div');
+  toolbar.className = 'table-fullscreen-toolbar';
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'table-fullscreen-button';
+  button.setAttribute('aria-label', `Open ${label} in fullscreen`);
+  button.title = `Open ${label} in fullscreen`;
+  button.innerHTML = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3" />
+    </svg>
+  `;
+  toolbar.appendChild(button);
+  wrap.prepend(toolbar);
+}
+
+function setupTableFullscreen() {
+  document.addEventListener('click', async (event) => {
+    const button = event.target.closest('.table-fullscreen-button');
+    if (!button) return;
+
+    const wrap = button.closest('.fullscreen-table');
+    if (!wrap) return;
+    try {
+      if (document.fullscreenElement === wrap) {
+        await document.exitFullscreen();
+      } else {
+        await wrap.requestFullscreen();
+      }
+    } catch (err) {
+      showToast(`Could not change table fullscreen: ${err.message || String(err)}`);
+    }
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    for (const button of document.querySelectorAll('.table-fullscreen-button')) {
+      const active = button.closest('.fullscreen-table') === document.fullscreenElement;
+      button.setAttribute('aria-label', active ? 'Exit fullscreen view' : 'Open table in fullscreen');
+      button.title = active ? 'Exit fullscreen' : 'Open table in fullscreen';
+      button.innerHTML = active
+        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5H3m18 0h-5V3M3 16h5v5m8 0v-5h5" /></svg>`
+        : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3" /></svg>`;
+    }
+  });
+}
+
 function groupCounts(tasks, keyFn) {
   const map = new Map();
   for (const t of tasks) {
@@ -824,6 +875,7 @@ function renderLabelsTaskTable(containerId, rows) {
   }
   table.appendChild(tbody);
   wrap.appendChild(table);
+  addTableFullscreenControl(wrap, 'tasks matching label');
   document.getElementById(containerId).replaceChildren(wrap);
 }
 
@@ -910,6 +962,7 @@ function renderTaskDetailTable(containerId, tableId, rows, cols) {
   attachTableSort(table, true);
 
   wrap.appendChild(table);
+  addTableFullscreenControl(wrap, 'detailed assignments');
   document.getElementById(containerId).replaceChildren(wrap);
 }
 
@@ -1742,6 +1795,7 @@ function renderSubLabelBreakdownTab({
   table.appendChild(tbody);
   if (groups.length) attachTableSort(table, true);
   wrap.appendChild(table);
+  addTableFullscreenControl(wrap, 'people and matching tasks');
   rightEl.replaceChildren(wrap);
 }
 
@@ -1883,6 +1937,7 @@ function renderSubTasksTable(containerId, tasks, countId) {
   table.appendChild(tbody);
   if (shown.length) attachTableSort(table, true);
   wrap.appendChild(table);
+  addTableFullscreenControl(wrap, 'detailed sub-tasks');
   el.replaceChildren(wrap);
 }
 
@@ -1962,6 +2017,7 @@ function renderActionLogs() {
       <td class="wrap-cell">${escapeHtml(l.detail)}</td>
     </tr>`).join('') || '<tr><td colspan="5">No actions logged yet</td></tr>'}</tbody>
   </table></div>`;
+  addTableFullscreenControl(el.querySelector('.table-wrapper'), 'action and sync logs');
 }
 
 function setupColumnResizeObserver() {

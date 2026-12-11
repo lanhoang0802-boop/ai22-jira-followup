@@ -665,6 +665,74 @@ button.m3-kpi-card:active {
   box-shadow: var(--md-recessed);
 }
 
+.table-fullscreen-toolbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.25rem 0.35rem;
+  border-bottom: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container-high);
+}
+
+.table-fullscreen-button {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--radius-sm);
+  background: var(--md-surface-container-lowest);
+  color: var(--md-on-surface);
+  cursor: pointer;
+}
+
+.table-fullscreen-button:hover {
+  background: var(--md-surface-container-highest);
+}
+
+.table-fullscreen-button:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+.table-fullscreen-button svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.table-wrapper.fullscreen-table:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-inline-size: none;
+  max-block-size: none;
+  box-sizing: border-box;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  background: var(--md-surface);
+  box-shadow: none;
+  container-type: normal;
+}
+
+.table-wrapper.fullscreen-table:fullscreen .table-fullscreen-toolbar {
+  inset-block-start: -0.75rem;
+}
+
+.table-wrapper.fullscreen-table:fullscreen table.m3-table thead {
+  inset-block-start: 2.5rem;
+}
+
+.table-wrapper.fullscreen-table:fullscreen table.m3-table.wide-table td {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
 table.m3-table {
   width: 100%;
   border-collapse: separate;
