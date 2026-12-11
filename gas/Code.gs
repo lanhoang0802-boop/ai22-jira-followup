@@ -93,7 +93,7 @@ function setupScriptProperties() {
 }
 
 /**
- * Optional: Run once to auto-sync the last 30 days from Jira every hour.
+ * Optional: Run once to auto-sync issues updated in the last 30 days every hour.
  */
 function installHourlySyncTrigger() {
   const triggers = ScriptApp.getProjectTriggers();
@@ -310,7 +310,7 @@ function syncJiraToSheet(startDate, endDate) {
     const authHeader = 'Basic ' + Utilities.base64Encode(email + ':' + token);
     const syncTimestamp = new Date().toISOString();
 
-    const mainJql = `created >= "${startDate}" and created <= "${endDate}" and type = Assignment`;
+    const mainJql = `updated >= "${startDate}" and updated <= "${endDate}" and type = Assignment`;
     const mainFields = [
       'summary',
       'status',
@@ -332,7 +332,7 @@ function syncJiraToSheet(startDate, endDate) {
       .map((issue) => mapIssueToRow(issue, syncTimestamp));
     const mainAppended = upsertRowsByKey(mainSheetName, HEADERS, fetchedMain);
 
-    const subJql = `created >= "${startDate}" and created <= "${endDate}" and project = "Internal Production"`;
+    const subJql = `updated >= "${startDate}" and updated <= "${endDate}" and project = "Internal Production"`;
     const subFields = [
       'summary',
       'status',

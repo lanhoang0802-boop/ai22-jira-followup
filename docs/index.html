@@ -337,8 +337,8 @@
                   Status: Cloud Database Connected
                 </p>
                 <div class="btn-row">
-                  <button type="button" class="m3-btn m3-btn-filled" id="btn-dm-fetch-30d">Fetch Last 30 Days</button>
-                  <button type="button" class="m3-btn m3-btn-tonal" command="show-modal" commandfor="fetch-dialog">Fetch Custom Date/Time</button>
+                  <button type="button" class="m3-btn m3-btn-filled" id="btn-dm-fetch-30d">Fetch Recent Updates (30 Days)</button>
+                  <button type="button" class="m3-btn m3-btn-tonal" command="show-modal" commandfor="fetch-dialog">Fetch Updates for Custom Range</button>
                   <button type="button" class="m3-btn m3-btn-outlined" id="btn-dm-reload">Reload Sheet</button>
                 </div>
                 <div id="dm-stats" class="dm-stats-box"></div>
@@ -601,11 +601,11 @@
         <label class="m3-input-group">
           <span class="input-label">End Date &amp; Time</span>
           <input type="datetime-local" id="fetch-end" required>
-          <span class="input-help">Fetches matching Assignment tasks from Jira and merges them by Key into the <code>Jira_Tasks</code> tab.</span>
+          <span class="input-help">Fetches Assignment tasks created or updated in this range and merges them by Key into the <code>Jira_Tasks</code> tab.</span>
         </label>
 
         <div class="dialog-actions">
-          <button type="button" class="m3-btn m3-btn-text" id="btn-fetch-30d">Last 30 Days</button>
+          <button type="button" class="m3-btn m3-btn-text" id="btn-fetch-30d">Updated in Last 30 Days</button>
           <div class="spacer"></div>
           <button type="submit" value="cancel" class="m3-btn m3-btn-outlined">Cancel</button>
           <button type="submit" value="fetch" class="m3-btn m3-btn-filled">Fetch &amp; Merge</button>
