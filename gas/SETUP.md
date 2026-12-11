@@ -26,4 +26,4 @@
 1. Open the website (`docs/index.html` locally or via GitHub Pages).
 2. Click **Settings** in the top bar, paste your **Web app URL** (and `APP_PIN` if set), and click **Save & Load**.
 3. Click **Sync Jira** in the top bar anytime to fetch fresh Jira tasks into your Google Sheet and refresh the dashboard.
-4. *(Optional)* In the Apps Script editor, run `installHourlySyncTrigger()` once to auto-sync the last 30 days every hour in the background.
+4. *(Optional)* In the Apps Script editor, run `installHourlySyncTrigger()` once to auto-sync issues created or updated in the last 30 days every hour. Changes to older issues are included because the sync searches Jira's `updated` date.
