@@ -76,20 +76,19 @@ const TEAM_PREFIX_MAP = {
 };
 
 /**
- * Run this ONCE from the Apps Script Editor after filling in your details,
- * OR set JIRA_EMAIL and JIRA_API_TOKEN in Project Settings -> Script Properties.
+ * Run this ONCE from the Apps Script Editor, then set JIRA_EMAIL,
+ * JIRA_API_TOKEN, and APP_PIN in Project Settings -> Script Properties.
  */
 function setupScriptProperties() {
   const props = PropertiesService.getScriptProperties();
   props.setProperties({
     JIRA_BASE_URL: DEFAULTS.JIRA_BASE_URL,
-    JIRA_EMAIL: 'lanhoang0802@gmail.com', // <-- verify or replace
+    JIRA_EMAIL: '',
     JIRA_API_TOKEN: 'PASTE_YOUR_JIRA_API_TOKEN_HERE', // <-- replace before running
     SPREADSHEET_ID: DEFAULTS.SPREADSHEET_ID,
     SHEET_NAME: DEFAULTS.SHEET_NAME,
-    APP_PIN: '', // Optional: set e.g. '1234' to require a PIN on the web dashboard
   }, false);
-  Logger.log('Script properties initialized. Remember to replace JIRA_API_TOKEN in Project Settings -> Script Properties.');
+  Logger.log('Script properties initialized. Set JIRA_EMAIL, JIRA_API_TOKEN, and APP_PIN in Project Settings -> Script Properties.');
 }
 
 /**
@@ -128,7 +127,15 @@ function doGet(e) {
     const props = PropertiesService.getScriptProperties();
     const requiredPin = (props.getProperty('APP_PIN') || '').trim();
 
-    if (requiredPin && (params.pin || '').trim() !== requiredPin) {
+    if (!requiredPin) {
+      return jsonResponse({
+        ok: false,
+        error: 'APP_PIN is not configured. Set it in Script Properties before using the dashboard.',
+        pinRequired: true,
+      });
+    }
+
+    if ((params.pin || '').trim() !== requiredPin) {
       return jsonResponse({
         ok: false,
         error: 'Unauthorized: Invalid or missing APP_PIN.',
