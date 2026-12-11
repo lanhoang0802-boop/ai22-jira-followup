@@ -722,15 +722,17 @@ function renderTab4() {
       </tbody>
     </table>
   `;
-  addTableFullscreenControl(wrap, 'Monthly database breakdown');
+  addTableFullscreenControl(wrap, 'Monthly database breakdown', 'dm-monthly-container');
   document.getElementById('dm-monthly-container').replaceChildren(wrap);
 }
 
 /* ---------------- Shared Table Renderers ---------------- */
-function addTableFullscreenControl(wrap, label) {
-  wrap.classList.add('fullscreen-table');
-  const toolbar = document.createElement('div');
-  toolbar.className = 'table-fullscreen-toolbar';
+function addTableFullscreenControl(wrap, label, containerId) {
+  const card = document.getElementById(containerId).closest('.pane-card');
+  const header = card?.querySelector('.card-header');
+  if (!card || !header) return;
+
+  card.classList.add('fullscreen-table');
 
   const button = document.createElement('button');
   button.type = 'button';
@@ -742,8 +744,23 @@ function addTableFullscreenControl(wrap, label) {
       <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3" />
     </svg>
   `;
-  toolbar.appendChild(button);
-  wrap.prepend(toolbar);
+
+  const hint = header.querySelector('.card-hint');
+  let actions;
+  if (hint) {
+    actions = hint.parentElement.classList.contains('table-header-actions')
+      ? hint.parentElement
+      : document.createElement('div');
+    actions.classList.add('table-header-actions');
+    if (!hint.parentElement.classList.contains('table-header-actions')) {
+      hint.after(actions);
+      actions.appendChild(hint);
+    }
+  } else {
+    actions = header.querySelector('.btn-row') || header;
+  }
+  actions.querySelector('.table-fullscreen-button')?.remove();
+  actions.appendChild(button);
 }
 
 function setupTableFullscreen() {
@@ -875,8 +892,8 @@ function renderLabelsTaskTable(containerId, rows) {
   }
   table.appendChild(tbody);
   wrap.appendChild(table);
-  addTableFullscreenControl(wrap, 'tasks matching label');
   document.getElementById(containerId).replaceChildren(wrap);
+  addTableFullscreenControl(wrap, 'tasks matching label', containerId);
 }
 
 function renderTaskDetailTable(containerId, tableId, rows, cols) {
@@ -962,8 +979,8 @@ function renderTaskDetailTable(containerId, tableId, rows, cols) {
   attachTableSort(table, true);
 
   wrap.appendChild(table);
-  addTableFullscreenControl(wrap, 'detailed assignments');
   document.getElementById(containerId).replaceChildren(wrap);
+  addTableFullscreenControl(wrap, 'detailed assignments', containerId);
 }
 
 function sortableTh(label, type = 'text') {
@@ -1795,8 +1812,8 @@ function renderSubLabelBreakdownTab({
   table.appendChild(tbody);
   if (groups.length) attachTableSort(table, true);
   wrap.appendChild(table);
-  addTableFullscreenControl(wrap, 'people and matching tasks');
   rightEl.replaceChildren(wrap);
+  addTableFullscreenControl(wrap, 'people and matching tasks', peopleContainerId);
 }
 
 function renderSubTab4() {
@@ -1937,8 +1954,8 @@ function renderSubTasksTable(containerId, tasks, countId) {
   table.appendChild(tbody);
   if (shown.length) attachTableSort(table, true);
   wrap.appendChild(table);
-  addTableFullscreenControl(wrap, 'detailed sub-tasks');
   el.replaceChildren(wrap);
+  addTableFullscreenControl(wrap, 'detailed sub-tasks', containerId);
 }
 
 function formatDateForJql(date, isStart) {
@@ -2017,7 +2034,7 @@ function renderActionLogs() {
       <td class="wrap-cell">${escapeHtml(l.detail)}</td>
     </tr>`).join('') || '<tr><td colspan="5">No actions logged yet</td></tr>'}</tbody>
   </table></div>`;
-  addTableFullscreenControl(el.querySelector('.table-wrapper'), 'action and sync logs');
+  addTableFullscreenControl(el.querySelector('.table-wrapper'), 'action and sync logs', 'dm-logs-container');
 }
 
 function setupColumnResizeObserver() {

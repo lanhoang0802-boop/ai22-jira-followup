@@ -665,15 +665,13 @@ button.m3-kpi-card:active {
   box-shadow: var(--md-recessed);
 }
 
-.table-fullscreen-toolbar {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 4;
+.table-header-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  padding: 0.25rem 0.35rem;
-  border-bottom: 1px solid var(--md-outline-variant);
-  background: var(--md-surface-container-high);
+  gap: 0.5rem;
+  min-width: 0;
+  margin-inline-start: auto;
 }
 
 .table-fullscreen-button {
@@ -681,6 +679,7 @@ button.m3-kpi-card:active {
   width: 2rem;
   height: 2rem;
   place-items: center;
+  flex: 0 0 auto;
   padding: 0;
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--radius-sm);
@@ -703,30 +702,29 @@ button.m3-kpi-card:active {
   height: 1.15rem;
 }
 
-.table-wrapper.fullscreen-table:fullscreen {
+.pane-card.fullscreen-table:fullscreen {
   width: 100vw;
   height: 100vh;
   max-inline-size: none;
   max-block-size: none;
   box-sizing: border-box;
-  padding: 0.75rem;
-  overflow: auto;
+  padding: 1rem;
+  overflow: hidden;
   border: 0;
   border-radius: 0;
   background: var(--md-surface);
   box-shadow: none;
+}
+
+.pane-card.fullscreen-table:fullscreen .table-wrapper {
+  flex: 1;
+  min-height: 0;
+  max-inline-size: none;
+  overflow: auto;
   container-type: normal;
 }
 
-.table-wrapper.fullscreen-table:fullscreen .table-fullscreen-toolbar {
-  inset-block-start: -0.75rem;
-}
-
-.table-wrapper.fullscreen-table:fullscreen table.m3-table thead {
-  inset-block-start: 2.5rem;
-}
-
-.table-wrapper.fullscreen-table:fullscreen table.m3-table.wide-table td {
+.pane-card.fullscreen-table:fullscreen table.m3-table.wide-table td {
   max-width: none;
   overflow: visible;
   text-overflow: clip;
