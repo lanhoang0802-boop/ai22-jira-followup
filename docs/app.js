@@ -69,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupFetchDialog();
   setupSettingsDialog();
   setupActions();
+  setupTableFullscreen();
   setupColumnResizeObserver();
   initializeData();
 });
@@ -721,10 +722,77 @@ function renderTab4() {
       </tbody>
     </table>
   `;
+  addTableFullscreenControl(wrap, 'Monthly database breakdown', 'dm-monthly-container');
   document.getElementById('dm-monthly-container').replaceChildren(wrap);
 }
 
 /* ---------------- Shared Table Renderers ---------------- */
+function addTableFullscreenControl(wrap, label, containerId) {
+  const card = document.getElementById(containerId).closest('.pane-card');
+  const header = card?.querySelector('.card-header');
+  if (!card || !header) return;
+
+  card.classList.add('fullscreen-table');
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'table-fullscreen-button';
+  button.setAttribute('aria-label', `Open ${label} in fullscreen`);
+  button.title = `Open ${label} in fullscreen`;
+  button.innerHTML = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3" />
+    </svg>
+  `;
+
+  const hint = header.querySelector('.card-hint');
+  let actions;
+  if (hint) {
+    actions = hint.parentElement.classList.contains('table-header-actions')
+      ? hint.parentElement
+      : document.createElement('div');
+    actions.classList.add('table-header-actions');
+    if (!hint.parentElement.classList.contains('table-header-actions')) {
+      hint.after(actions);
+      actions.appendChild(hint);
+    }
+  } else {
+    actions = header.querySelector('.btn-row') || header;
+  }
+  actions.querySelector('.table-fullscreen-button')?.remove();
+  actions.appendChild(button);
+}
+
+function setupTableFullscreen() {
+  document.addEventListener('click', async (event) => {
+    const button = event.target.closest('.table-fullscreen-button');
+    if (!button) return;
+
+    const wrap = button.closest('.fullscreen-table');
+    if (!wrap) return;
+    try {
+      if (document.fullscreenElement === wrap) {
+        await document.exitFullscreen();
+      } else {
+        await wrap.requestFullscreen();
+      }
+    } catch (err) {
+      showToast(`Could not change table fullscreen: ${err.message || String(err)}`);
+    }
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    for (const button of document.querySelectorAll('.table-fullscreen-button')) {
+      const active = button.closest('.fullscreen-table') === document.fullscreenElement;
+      button.setAttribute('aria-label', active ? 'Exit fullscreen view' : 'Open table in fullscreen');
+      button.title = active ? 'Exit fullscreen' : 'Open table in fullscreen';
+      button.innerHTML = active
+        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v5H3m18 0h-5V3M3 16h5v5m8 0v-5h5" /></svg>`
+        : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3" /></svg>`;
+    }
+  });
+}
+
 function groupCounts(tasks, keyFn) {
   const map = new Map();
   for (const t of tasks) {
@@ -825,6 +893,7 @@ function renderLabelsTaskTable(containerId, rows) {
   table.appendChild(tbody);
   wrap.appendChild(table);
   document.getElementById(containerId).replaceChildren(wrap);
+  addTableFullscreenControl(wrap, 'tasks matching label', containerId);
 }
 
 function renderTaskDetailTable(containerId, tableId, rows, cols) {
@@ -911,6 +980,7 @@ function renderTaskDetailTable(containerId, tableId, rows, cols) {
 
   wrap.appendChild(table);
   document.getElementById(containerId).replaceChildren(wrap);
+  addTableFullscreenControl(wrap, 'detailed assignments', containerId);
 }
 
 function sortableTh(label, type = 'text') {
@@ -1743,6 +1813,7 @@ function renderSubLabelBreakdownTab({
   if (groups.length) attachTableSort(table, true);
   wrap.appendChild(table);
   rightEl.replaceChildren(wrap);
+  addTableFullscreenControl(wrap, 'people and matching tasks', peopleContainerId);
 }
 
 function renderSubTab4() {
@@ -1884,6 +1955,7 @@ function renderSubTasksTable(containerId, tasks, countId) {
   if (shown.length) attachTableSort(table, true);
   wrap.appendChild(table);
   el.replaceChildren(wrap);
+  addTableFullscreenControl(wrap, 'detailed sub-tasks', containerId);
 }
 
 function formatDateForJql(date, isStart) {
@@ -1962,6 +2034,7 @@ function renderActionLogs() {
       <td class="wrap-cell">${escapeHtml(l.detail)}</td>
     </tr>`).join('') || '<tr><td colspan="5">No actions logged yet</td></tr>'}</tbody>
   </table></div>`;
+  addTableFullscreenControl(el.querySelector('.table-wrapper'), 'action and sync logs', 'dm-logs-container');
 }
 
 function setupColumnResizeObserver() {
